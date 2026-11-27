@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
@@ -10,6 +9,7 @@ import '../../state/providers.dart';
 import '../components/agent_summary.dart';
 import '../components/brand.dart';
 import '../components/charts.dart';
+import '../components/demo_panel.dart';
 import '../components/how_it_works.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
@@ -33,7 +33,7 @@ class InicioScreen extends ConsumerWidget {
             children: [
               const RamasLogo(size: 28),
               const Spacer(),
-              const Pill('Demo'),
+              const DemoButton(),
               IconButton(
                 tooltip: 'Cómo funciona',
                 color: RamasColors.cream,
@@ -149,7 +149,7 @@ class _PendingCard extends StatelessWidget {
                     style: sans(15, w: FontWeight.w700, ls: -.02),
                   ),
                   Text(
-                    'Guardar ${money(p.saved)} en dólares · Revisar',
+                    '${p.action} · Revisar',
                     style: sans(13, color: const Color(0xFF8A5A00)),
                   ),
                 ],

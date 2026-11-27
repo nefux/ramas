@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
@@ -22,10 +24,17 @@ class PlanLineChart extends StatelessWidget {
   const PlanLineChart(this.r, {super.key});
   final PlanResult r;
 
+  // Rango del eje redondeado a 200 para que quepan ambas líneas.
+  double get _lo => (_all.reduce(math.min) / 200).floor() * 200;
+  double get _hi => (_all.reduce(math.max) / 200).ceil() * 200;
+  List<double> get _all => [
+    for (final v in [...r.hecho, ...r.conPlan]) v.toDouble(),
+  ];
+
   LineChartBarData _bar(List<num> v, Color c, double t) => LineChartBarData(
     spots: [
       for (var i = 0; i < v.length; i++)
-        FlSpot(i.toDouble(), 1200 + (v[i] - 1200) * t),
+        FlSpot(i.toDouble(), _lo + (v[i] - _lo) * t),
     ],
     color: c,
     barWidth: 2,
@@ -51,8 +60,8 @@ class PlanLineChart extends StatelessWidget {
           LineChartData(
             minX: 0,
             maxX: 5,
-            minY: 1200,
-            maxY: 2200,
+            minY: _lo,
+            maxY: _hi,
             borderData: FlBorderData(show: false),
             gridData: FlGridData(
               drawVerticalLine: false,
@@ -95,15 +104,54 @@ class PlanLineChart extends StatelessWidget {
             lineTouchData: LineTouchData(
               touchTooltipData: LineTouchTooltipData(
                 getTooltipColor: (_) => RamasColors.ink,
+                tooltipBorderRadius: BorderRadius.circular(14),
+                tooltipPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                fitInsideHorizontally: true,
+                fitInsideVertically: true,
                 getTooltipItems: (spots) => [
                   for (final s in spots)
                     s.barIndex == 0
                         ? LineTooltipItem(
-                            '${r.months[s.spotIndex]}\n'
-                            'Con tu plan ${money(r.conPlan[s.spotIndex])}\n'
-                            'Lo que hiciste ${money(r.hecho[s.spotIndex])}\n'
-                            'Diferencia ${money(r.diff[s.spotIndex], signed: true)}',
-                            _tipStyle,
+                            '${r.months[s.spotIndex]}\n',
+                            _tipStyle.copyWith(fontWeight: FontWeight.w700),
+                            textAlign: TextAlign.left,
+                            children: [
+                              TextSpan(
+                                text: '● ',
+                                style: _tipStyle.copyWith(
+                                  color: RamasColors.violetSoft,
+                                ),
+                              ),
+                              TextSpan(
+                                text:
+                                    'Con tu plan  ${money(r.conPlan[s.spotIndex])}\n',
+                                style: _tipStyle,
+                              ),
+                              TextSpan(
+                                text: '● ',
+                                style: _tipStyle.copyWith(
+                                  color: RamasColors.ochre,
+                                ),
+                              ),
+                              TextSpan(
+                                text:
+                                    'Lo que hiciste  ${money(r.hecho[s.spotIndex])}\n',
+                                style: _tipStyle,
+                              ),
+                              TextSpan(
+                                text:
+                                    'Diferencia  ${money(r.diff[s.spotIndex], signed: true)}',
+                                style: _tipStyle.copyWith(
+                                  color: r.diff[s.spotIndex] < 0
+                                      ? RamasColors.coral
+                                      : RamasColors.lime,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           )
                         : null,
                 ],
@@ -126,8 +174,8 @@ class Sparkline extends StatelessWidget {
     height: 50,
     child: LineChart(
       LineChartData(
-        minY: 0,
-        maxY: 200,
+        minY: math.min(0, values.reduce(math.min).toDouble()),
+        maxY: math.max(1, values.reduce(math.max).toDouble() * 1.1),
         titlesData: const FlTitlesData(show: false),
         gridData: const FlGridData(show: false),
         borderData: FlBorderData(show: false),
@@ -170,8 +218,8 @@ class MonthlyDiffChart extends StatelessWidget {
         child: BarChart(
           duration: Duration.zero,
           BarChartData(
-            minY: -30,
-            maxY: 80,
+            minY: math.min(0, d.reduce(math.min).toDouble()) * 1.3 - 5,
+            maxY: math.max(0, d.reduce(math.max).toDouble()) * 1.25 + 5,
             alignment: BarChartAlignment.spaceAround,
             gridData: const FlGridData(show: false),
             borderData: FlBorderData(show: false),
@@ -190,6 +238,13 @@ class MonthlyDiffChart extends StatelessWidget {
             barTouchData: BarTouchData(
               touchTooltipData: BarTouchTooltipData(
                 getTooltipColor: (_) => RamasColors.ink,
+                tooltipBorderRadius: BorderRadius.circular(14),
+                tooltipPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                fitInsideHorizontally: true,
+                fitInsideVertically: true,
                 getTooltipItem: (g, _, rod, _) => BarTooltipItem(
                   '${r.months[g.x]}\n${rod.toY >= 0 ? 'ganó' : 'perdió'} ${money(rod.toY.abs())}',
                   _tipStyle,
@@ -225,13 +280,16 @@ class MonthlyDiffChart extends StatelessWidget {
 class ScenarioBars extends StatelessWidget {
   const ScenarioBars(this.items, {super.key});
   final List<(String, num)> items;
-  static const _lo = -80.0, _hi = 120.0;
 
   @override
   Widget build(BuildContext context) => Grow(
     builder: (t) => LayoutBuilder(
       builder: (context, box) {
-        final w = box.maxWidth, x0 = w * (0 - _lo) / (_hi - _lo);
+        // Rango con aire para la etiqueta del monto a cada lado.
+        final vs = [for (final (_, v) in items) v.toDouble()];
+        final lo = math.min(0, vs.reduce(math.min)) * 1.7 - 1;
+        final hi = math.max(0, vs.reduce(math.max)) * 1.4 + 1;
+        final w = box.maxWidth, x0 = w * (0 - lo) / (hi - lo);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -243,8 +301,8 @@ class ScenarioBars extends StatelessWidget {
                 child: Stack(
                   children: [
                     Positioned(
-                      left: v >= 0 ? x0 : x0 - v.abs() * t / (_hi - _lo) * w,
-                      width: v.abs() * t / (_hi - _lo) * w,
+                      left: v >= 0 ? x0 : x0 - v.abs() * t / (hi - lo) * w,
+                      width: v.abs() * t / (hi - lo) * w,
                       top: 0,
                       bottom: 0,
                       child: DecoratedBox(
@@ -258,10 +316,10 @@ class ScenarioBars extends StatelessWidget {
                     ),
                     Positioned(
                       left: v >= 0
-                          ? x0 + v.abs() * t / (_hi - _lo) * w + 8
+                          ? x0 + v.abs() * t / (hi - lo) * w + 8
                           : null,
                       right: v < 0
-                          ? w - (x0 - v.abs() * t / (_hi - _lo) * w) + 8
+                          ? w - (x0 - v.abs() * t / (hi - lo) * w) + 8
                           : null,
                       top: 3,
                       child: Text(
@@ -345,44 +403,51 @@ class _MoneyDonutState extends State<MoneyDonut> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Grow(
-                      ms: 900,
-                      builder: (t) => PieChart(
-                        duration: const Duration(milliseconds: 200),
-                        PieChartData(
-                          startDegreeOffset: -90,
-                          sectionsSpace: 3,
-                          centerSpaceRadius: 40,
-                          pieTouchData: PieTouchData(
-                            touchCallback: (e, r) {
-                              final i = r?.touchedSection?.touchedSectionIndex;
-                              if (e is FlTapUpEvent &&
-                                  i != null &&
-                                  i >= 0 &&
-                                  i < parts.length) {
-                                setState(() => _sel = _sel == i ? null : i);
-                              }
-                            },
-                          ),
-                          sections: [
-                            for (var i = 0; i < parts.length; i++)
-                              PieChartSectionData(
-                                value: parts[i].$2 * t,
-                                color: parts[i].$3.withValues(
-                                  alpha: _sel == null || _sel == i ? 1 : .35,
+                    Semantics(
+                      label: [
+                        for (final p in parts)
+                          '${p.$1} ${total == 0 ? 0 : (p.$2 / total * 100).round()} %',
+                      ].join(', '),
+                      child: Grow(
+                        ms: 900,
+                        builder: (t) => PieChart(
+                          duration: const Duration(milliseconds: 200),
+                          PieChartData(
+                            startDegreeOffset: -90,
+                            sectionsSpace: 3,
+                            centerSpaceRadius: 40,
+                            pieTouchData: PieTouchData(
+                              touchCallback: (e, r) {
+                                final i =
+                                    r?.touchedSection?.touchedSectionIndex;
+                                if (e is FlTapUpEvent &&
+                                    i != null &&
+                                    i >= 0 &&
+                                    i < parts.length) {
+                                  setState(() => _sel = _sel == i ? null : i);
+                                }
+                              },
+                            ),
+                            sections: [
+                              for (var i = 0; i < parts.length; i++)
+                                PieChartSectionData(
+                                  value: parts[i].$2 * t,
+                                  color: parts[i].$3.withValues(
+                                    alpha: _sel == null || _sel == i ? 1 : .35,
+                                  ),
+                                  radius: i == shown ? 22 : 18,
+                                  showTitle: false,
                                 ),
-                                radius: i == shown ? 22 : 18,
-                                showTitle: false,
-                              ),
-                            // Relleno transparente mientras la dona "se dibuja".
-                            if (t < 1)
-                              PieChartSectionData(
-                                value: total * (1 - t),
-                                color: Colors.transparent,
-                                radius: 18,
-                                showTitle: false,
-                              ),
-                          ],
+                              // Relleno transparente mientras la dona "se dibuja".
+                              if (t < 1)
+                                PieChartSectionData(
+                                  value: total * (1 - t),
+                                  color: Colors.transparent,
+                                  radius: 18,
+                                  showTitle: false,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

@@ -54,123 +54,140 @@ class _WelcomeState extends State<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     final logo = _iv(0, .45), deco = _iv(.2, 1);
+    final sheet = _iv(.5, 1);
     return Scaffold(
       backgroundColor: RamasColors.violet,
-      body: Stack(
+      body: Column(
         children: [
-          Positioned(
-            right: -50,
-            bottom: -60,
-            child: Opacity(
-              opacity: .16,
-              child: AnimatedBuilder(
-                animation: deco,
-                builder: (_, _) => CustomPaint(
-                  size: const Size.square(320),
-                  painter: LogoPainter(
-                    Colors.transparent,
-                    RamasColors.lime,
-                    progress: .5 + deco.value / 2,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, box) => SingleChildScrollView(
-                padding: const EdgeInsets.all(30),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight - 60),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AnimatedBuilder(
-                          animation: logo,
-                          builder: (_, _) => Opacity(
-                            opacity: logo.value,
-                            child: Row(
-                              children: [
-                                CustomPaint(
-                                  size: const Size.square(46),
-                                  painter: LogoPainter(
-                                    RamasColors.cream,
-                                    RamasColors.lime,
-                                    // El splash ya lo dibujó: aquí solo aparece.
-                                    progress: 1,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'ramas',
-                                  style: sans(
-                                    28,
-                                    w: FontWeight.w800,
-                                    ls: -.045,
-                                    color: RamasColors.cream,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+          // Arriba violeta: marca y promesa.
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -50,
+                  bottom: -90,
+                  child: Opacity(
+                    opacity: .16,
+                    child: AnimatedBuilder(
+                      animation: deco,
+                      builder: (_, _) => CustomPaint(
+                        size: const Size.square(320),
+                        painter: LogoPainter(
+                          Colors.transparent,
+                          RamasColors.lime,
+                          progress: .5 + deco.value / 2,
                         ),
-                        const Spacer(),
-                        _in(
-                          .3,
-                          .65,
-                          Text.rich(
-                            TextSpan(
-                              style: h3(size: 46),
-                              children: const [
-                                TextSpan(text: 'Prueba tu plan\n'),
-                                TextSpan(
-                                  text: 'antes de usar tu plata.',
-                                  style: TextStyle(color: RamasColors.lime),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _in(
-                          .45,
-                          .8,
-                          Text(
-                            'Cuéntale a tu agente cómo cuidar tu plata. Antes de empezar, '
-                            'mira qué habría pasado. Tú decides cada movimiento.',
-                            style: sans(
-                              17,
-                              color: RamasColors.cream,
-                              height: 1.5,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        _in(
-                          .6,
-                          1,
-                          RamasButton(
-                            'Probar con cuenta de ejemplo',
-                            kind: RamasButtonKind.onViolet,
-                            onPressed: () => context.go('/inicio'),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _in(
-                          .7,
-                          1,
-                          RamasButton(
-                            'Cómo funciona',
-                            kind: RamasButtonKind.outline,
-                            onPressed: () => showHowItWorks(context),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
+                      ),
                     ),
                   ),
                 ),
+                SafeArea(
+                  bottom: false,
+                  child: LayoutBuilder(
+                    builder: (context, box) => SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(30, 30, 30, 26),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: box.maxHeight - 56,
+                        ),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FadeTransition(
+                                opacity: logo,
+                                child: const RamasLogo(size: 46),
+                              ),
+                              const Spacer(),
+                              _in(
+                                .3,
+                                .65,
+                                Text.rich(
+                                  TextSpan(
+                                    style: h3(size: 44),
+                                    children: const [
+                                      TextSpan(text: 'Prueba tu plan\n'),
+                                      TextSpan(
+                                        text: 'antes de usar tu plata.',
+                                        style: TextStyle(
+                                          color: RamasColors.lime,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              _in(
+                                .45,
+                                .8,
+                                Text(
+                                  'Cuéntale a tu agente cómo cuidar tu plata. Antes de empezar, '
+                                  'mira qué habría pasado. Tú decides cada movimiento.',
+                                  style: sans(
+                                    17,
+                                    color: RamasColors.cream,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Abajo crema: las acciones (como el resto de la app).
+          SlideTransition(
+            position: Tween(
+              begin: const Offset(0, 1),
+              end: Offset.zero,
+            ).animate(sheet),
+            child: Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: RamasColors.cream,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(RamasRadius.m),
+                ),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                22,
+                22,
+                22,
+                16 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RamasButton(
+                    'Probar con cuenta de ejemplo',
+                    onPressed: () => context.go('/inicio'),
+                  ),
+                  const SizedBox(height: 8),
+                  RamasButton(
+                    'Cómo funciona',
+                    kind: RamasButtonKind.soft,
+                    onPressed: () => showHowItWorks(context),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    // P1: conexión real con el MCP de belo.
+                    onPressed: null,
+                    child: Text(
+                      'Conectar mi belo · pronto',
+                      style: sans(
+                        14,
+                        w: FontWeight.w600,
+                        color: RamasColors.inkSoft,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

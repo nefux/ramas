@@ -39,7 +39,68 @@ class ErrorState extends StatelessWidget {
 extension AsyncUi<T> on AsyncValue<T> {
   Widget ui(Widget Function(T) data, {required VoidCallback retry}) => when(
     data: data,
-    loading: () => const Center(child: CircularProgressIndicator()),
+    loading: () => const Skeleton(),
     error: (_, _) => ErrorState(onRetry: retry),
+  );
+}
+
+/// Bloques crema que laten mientras carga (en vez de un spinner).
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key});
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Cargando',
+    child: FadeTransition(
+      opacity: Tween<double>(begin: .45, end: 1).animate(_c),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          for (final (w, h) in [
+            (.5, 14.0),
+            (1.0, 64.0),
+            (1.0, 64.0),
+            (.8, 64.0),
+          ])
+            FractionallySizedBox(
+              widthFactor: w,
+              child: Container(
+                height: h,
+                decoration: BoxDecoration(
+                  color: RamasColors.card,
+                  borderRadius: BorderRadius.circular(RamasRadius.s),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }

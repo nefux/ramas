@@ -132,3 +132,18 @@ class RichNote extends StatelessWidget {
     );
   }
 }
+
+/// Cuerpo de hoja inferior: respeta el área segura y se desplaza si no cabe.
+class SheetBody extends StatelessWidget {
+  const SheetBody({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .85,
+      ),
+      child: SingleChildScrollView(child: child),
+    ),
+  );
+}

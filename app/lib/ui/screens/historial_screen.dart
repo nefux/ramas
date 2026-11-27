@@ -33,6 +33,7 @@ class _State extends ConsumerState<HistorialScreen> {
   @override
   Widget build(BuildContext context) {
     final pend = ref.watch(proposalsProvider);
+    final plan = ref.watch(planProvider).value;
     final hist = ref.watch(historyProvider);
     final all = [...?pend.value?.map((p) => p.asHistory()), ...?hist.value];
     num sum(HistoryIcon i) => all
@@ -53,7 +54,9 @@ class _State extends ConsumerState<HistorialScreen> {
             children: [
               Text('HISTORIAL', style: monoLabel(color: RamasColors.cream)),
               Text(
-                'TU PLAN · ACTIVO',
+                plan == null
+                    ? 'SIN PLAN'
+                    : (plan.paused ? 'TU PLAN · EN PAUSA' : 'TU PLAN · ACTIVO'),
                 style: monoLabel(color: RamasColors.cream),
               ),
             ],
@@ -217,6 +220,7 @@ class _Sum extends StatelessWidget {
     RamasColors.coral,
     RamasColors.coralSoft,
   ),
+  HistoryStatus.expired => ('Venció', RamasColors.inkSoft, RamasColors.card),
   HistoryStatus.plan => ('Plan', RamasColors.violet, RamasColors.violetSoft),
 };
 
@@ -226,6 +230,7 @@ IconData _icon(HistoryIcon i) => switch (i) {
   HistoryIcon.no => Icons.close_rounded,
   HistoryIcon.espera => Icons.schedule_rounded,
   HistoryIcon.plan => Icons.call_split_rounded,
+  HistoryIcon.pesos => Icons.currency_exchange_rounded,
 };
 
 class _Tile extends StatelessWidget {

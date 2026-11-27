@@ -1,0 +1,35 @@
+import 'models.dart';
+
+/// Intérprete de respaldo (§3.1 fallback_parser): entiende los 4 tipos de plan de la demo
+/// sin IA. Devuelve null si no entiende; la pantalla "Así lo entendimos" lo explica.
+PlanRule? parsePlan(String text) {
+  final t = text.toLowerCase();
+  num? find(String pattern) {
+    final m = RegExp(pattern).firstMatch(t);
+    return m == null ? null : num.tryParse(m.group(1)!.replaceAll('.', ''));
+  }
+
+  final pct = find(r'(\d{1,3})\s*%');
+  final days = find(r'(\d{1,3})\s*d[ií]as?');
+  final usd = find(r'\$\s*(\d[\d.]*)');
+  final bigNumber = find(r'(\d{1,3}(?:\.\d{3})+|\d{4,})');
+  final dollar = RegExp(r'd[oó]lar').hasMatch(t);
+  final drops = RegExp(r'baja|debajo|menos de|cae').hasMatch(t);
+
+  if (t.contains('rend')) {
+    return PlanRule(kind: RuleKind.yieldIdle, value: (days ?? 7).clamp(1, 30));
+  }
+  if (dollar && drops && bigNumber != null) {
+    return PlanRule(
+      kind: RuleKind.convertOnRate,
+      value: bigNumber.clamp(1000, 1500),
+    );
+  }
+  if (pct != null && pct > 0) {
+    return PlanRule(kind: RuleKind.savePct, value: pct.clamp(5, 80));
+  }
+  if (usd != null && usd > 0) {
+    return PlanRule(kind: RuleKind.saveFixed, value: usd.clamp(10, 1000));
+  }
+  return null;
+}

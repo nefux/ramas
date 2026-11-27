@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 
+/// Invalidarlo reinicia la demo (cuenta de ejemplo nueva).
 final repositoryProvider = Provider<Repository>((_) => DemoRepository());
 
 final accountProvider = FutureProvider<Account>(
@@ -14,16 +15,24 @@ final proposalsProvider = FutureProvider<List<Proposal>>(
 final historyProvider = FutureProvider<List<HistoryItem>>(
   (r) => r.watch(repositoryProvider).history(),
 );
-
-final planResultProvider = FutureProvider.family<PlanResult, String>(
-  (r, text) => r.watch(repositoryProvider).testPlan(text),
+final planProvider = FutureProvider<ActivePlan?>(
+  (r) => r.watch(repositoryProvider).plan(),
 );
 
-/// Ejecuta una acción del repo y refresca lo que cambia.
-Future<void> mutate(WidgetRef ref, Future<void> Function(Repository) f) async {
-  await f(ref.read(repositoryProvider));
+final interpretProvider = FutureProvider.family<PlanRule?, String>(
+  (r, text) => r.watch(repositoryProvider).interpret(text),
+);
+final planResultProvider = FutureProvider.family<PlanResult, PlanRule>(
+  (r, rule) => r.watch(repositoryProvider).testPlan(rule),
+);
+
+/// Ejecuta una acción del repo y refresca lo que cambia. Devuelve lo que la acción devuelva.
+Future<T> mutate<T>(WidgetRef ref, Future<T> Function(Repository) f) async {
+  final out = await f(ref.read(repositoryProvider));
   ref
     ..invalidate(accountProvider)
     ..invalidate(proposalsProvider)
-    ..invalidate(historyProvider);
+    ..invalidate(historyProvider)
+    ..invalidate(planProvider);
+  return out;
 }

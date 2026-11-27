@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,6 +15,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Inter y Fragment Mono van en assets/google_fonts: sin descarga ni salto de letra.
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Las fuentes empaquetadas son OFL: su licencia aparece en la pantalla de licencias.
+  LicenseRegistry.addLicense(() async* {
+    for (final f in ['Inter', 'FragmentMono']) {
+      yield LicenseEntryWithLineBreaks([
+        'google_fonts',
+      ], await rootBundle.loadString('assets/google_fonts/OFL-$f.txt'));
+    }
+  });
   // Precarga las variantes usadas; el splash cubre esta espera.
   for (final w in [400, 500, 600, 700, 800]) {
     GoogleFonts.inter(fontWeight: FontWeight.values[w ~/ 100 - 1]);
@@ -26,15 +36,9 @@ Future<void> main() async {
     );
   }
   runApp(const ProviderScope(child: RamasApp()));
-  // Bajo las barras del navegador va el color con que termina cada pantalla:
-  // violeta en la bienvenida, crema en el resto (barra de pestañas / hoja crema).
-  void syncPageColor() {
-    final path = router.routerDelegate.currentConfiguration.uri.path;
-    setPageColor(path == '/' ? '#5717D4' : '#FFFFF2');
-  }
-
-  router.routerDelegate.addListener(syncPageColor);
-  syncPageColor();
+  // Toda pantalla termina en crema (pestañas u hoja de acciones): ese es el color
+  // que Safari/Chrome muestran bajo sus barras. Antes del primer frame va el violeta del splash.
+  setPageColor('#FFFFF2');
 }
 
 class RamasApp extends StatelessWidget {

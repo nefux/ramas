@@ -56,6 +56,41 @@ void main() {
     await t.tap(btn);
     await t.tap(btn, warnIfMissed: false);
     await t.pumpAndSettle(); // un segundo approve lanzaría StateError
-    expect(find.text('Nada por aprobar. Te avisamos cuando llegue un cobro.'), findsOneWidget);
+    expect(
+      find.text('Nada por aprobar. Te avisamos cuando llegue un cobro.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'plan de punta a punta: escribir → entendido → editar → resultado',
+    (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/plan/nuevo');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Guardar \$50 cada vez que me paguen'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Entender mi plan'));
+      await t.pumpAndSettle();
+      expect(find.text('Así lo entendimos'), findsOneWidget);
+      expect(find.text('Cada vez que cobras'), findsOneWidget);
+      // Sube el monto arrastrando el slider y prueba el plan editado.
+      await t.drag(find.byType(Slider).first, const Offset(60, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Probar este plan'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('cada vez que me paguen'), findsOneWidget);
+      expect(find.textContaining('PASO 3 DE 3'), findsOneWidget);
+    },
+  );
+
+  testWidgets('texto que no se entiende ofrece ejemplos', (t) async {
+    phone(t);
+    await t.pumpWidget(const ProviderScope(child: RamasApp()));
+    router.go('/plan/entendido', extra: 'comprar una moto');
+    await t.pumpAndSettle();
+    expect(find.text('No entendí tu plan'), findsOneWidget);
+    expect(find.text('Probar este plan'), findsNothing);
   });
 }

@@ -1,28 +1,34 @@
 import 'package:flutter/material.dart';
 
+import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/models.dart';
+import 'brand.dart';
 import 'ramas_button.dart';
 
-/// Reglas fijas del plan de ejemplo (límites que el agente nunca cruza).
-const planRules = [
-  ('Límite por movimiento', r'$500'),
-  ('Nunca tocar', r'$150 en pesos'),
+/// Lo que el agente respeta de un plan, en filas para mostrar.
+List<(String, String)> planRows(PlanRule r) => [
+  ('Cuándo', r.when),
+  ('A dónde', r.where),
+  ('Límite por movimiento', money(r.limit)),
+  ('Nunca tocar', '${money(r.cushion)} en pesos'),
   ('Quién aprueba', 'Tú, cada movimiento'),
 ];
 
 /// Hoja "Activar mi plan". Devuelve true si el usuario confirma.
-Future<bool> showActivationSheet(BuildContext context, String plan) async =>
+Future<bool> showActivationSheet(BuildContext context, PlanRule rule) async =>
     await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: RamasColors.cream,
       showDragHandle: true,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(RamasRadius.m),
         ),
       ),
-      builder: (c) => SafeArea(
+      builder: (c) => SheetBody(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
           child: Column(
@@ -31,13 +37,14 @@ Future<bool> showActivationSheet(BuildContext context, String plan) async =>
             children: [
               Text('ACTIVAR', style: monoLabel()),
               const SizedBox(height: 6),
-              Text(plan, style: h3(color: RamasColors.ink, size: 24)),
+              Text(rule.title, style: h3(color: RamasColors.ink, size: 24)),
               const SizedBox(height: 14),
-              for (final (k, v) in planRules)
+              for (final (k, v) in planRows(rule))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: 12,
                     children: [
                       Text(k, style: sans(15, color: RamasColors.inkSoft)),
                       Flexible(
@@ -52,7 +59,8 @@ Future<bool> showActivationSheet(BuildContext context, String plan) async =>
                 ),
               const SizedBox(height: 8),
               Text(
-                'Tu agente nunca mueve plata sin tu OK. Puedes pausarlo cuando quieras.',
+                'Tu agente nunca mueve plata sin tu OK. Puedes pausarlo cuando quieras. '
+                'Si ya tenías un plan, este lo reemplaza.',
                 style: sans(13.5, color: RamasColors.inkSoft, height: 1.45),
               ),
               const SizedBox(height: 16),

@@ -1,12 +1,14 @@
 import 'package:go_router/go_router.dart';
 
-import '../data/repository.dart';
+import '../data/models.dart';
 import '../ui/screens/aprobar_screen.dart';
 import '../ui/screens/historial_screen.dart';
 import '../ui/screens/inicio_screen.dart';
-import '../ui/screens/planes_screen.dart';
+import '../ui/screens/plan_entendido_screen.dart';
 import '../ui/screens/plan_nuevo_screen.dart';
 import '../ui/screens/plan_resultado_screen.dart';
+import '../ui/screens/planes_screen.dart';
+import '../ui/screens/propuesta_screen.dart';
 import '../ui/screens/shell.dart';
 import '../ui/screens/welcome_screen.dart';
 
@@ -14,10 +16,20 @@ final router = GoRouter(
   routes: [
     GoRoute(path: '/', builder: (_, _) => const WelcomeScreen()),
     GoRoute(path: '/plan/nuevo', builder: (_, _) => const PlanNuevoScreen()),
+    // Sin `extra` (link directo o recarga) se usa el ejemplo de la demo.
+    GoRoute(
+      path: '/plan/entendido',
+      builder: (_, s) =>
+          PlanEntendidoScreen(s.extra as String? ?? planExamples.first),
+    ),
     GoRoute(
       path: '/plan/resultado',
       builder: (_, s) =>
-          PlanResultadoScreen(s.extra as String? ?? demoPlanText),
+          PlanResultadoScreen(s.extra as PlanRule? ?? PlanRule.demo),
+    ),
+    GoRoute(
+      path: '/aprobar/:id',
+      builder: (_, s) => PropuestaScreen(s.pathParameters['id']!),
     ),
     StatefulShellRoute.indexedStack(
       builder: (c, s, shell) => Shell(shell),

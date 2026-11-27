@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import 'brand.dart';
 import 'ramas_button.dart';
 
 const _steps = [
@@ -27,10 +28,11 @@ Future<void> showHowItWorks(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   backgroundColor: RamasColors.cream,
   showDragHandle: true,
+  isScrollControlled: true,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(RamasRadius.m)),
   ),
-  builder: (c) => SafeArea(
+  builder: (c) => SheetBody(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
       child: Column(

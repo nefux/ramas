@@ -7,7 +7,8 @@ import '../components/brand.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 
-const _examples = [
+/// Los 4 ejemplos que entiende el intérprete de respaldo.
+const planExamples = [
   'Guardar el 30 % de lo que cobro en dólares',
   'Poner a rendir lo que no use en 7 días',
   'Pasar a pesos si el dólar baja de 1.250',
@@ -36,7 +37,7 @@ class _State extends State<PlanNuevoScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        const Pill('Paso 1 de 2 · Tu plan'),
+        const Pill('Paso 1 de 3 · Tu plan'),
         Text('¿Cómo quieres cuidar tu plata?', style: h3()),
         Text(
           'Escríbelo con tus palabras. Después te mostramos qué habría pasado.',
@@ -80,7 +81,7 @@ class _State extends State<PlanNuevoScreen> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final e in _examples)
+              for (final e in planExamples)
                 ActionChip(
                   label: Text(e),
                   onPressed: () => _c.text = e,
@@ -93,16 +94,16 @@ class _State extends State<PlanNuevoScreen> {
           ),
           const SizedBox(height: 20),
           RamasButton(
-            'Probar mi plan',
+            'Entender mi plan',
             onPressed: _c.text.trim().isEmpty
                 ? null
-                : () => context.push('/plan/resultado', extra: _c.text.trim()),
+                : () => context.push('/plan/entendido', extra: _c.text.trim()),
           ),
           const SizedBox(height: 8),
           Text(
             _c.text.trim().isEmpty
                 ? 'Escribe o elige un plan para continuar.'
-                : 'No se mueve plata: solo lo probamos.',
+                : 'Primero te mostramos cómo lo entendimos.',
             textAlign: TextAlign.center,
             style: sans(12.5, color: RamasColors.inkSoft),
           ),

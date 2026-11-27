@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/money.dart';
+import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/activation_sheet.dart';
 import '../components/brand.dart';
@@ -14,12 +16,12 @@ import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
 class PlanResultadoScreen extends ConsumerWidget {
-  const PlanResultadoScreen(this.text, {super.key});
-  final String text;
+  const PlanResultadoScreen(this.rule, {super.key});
+  final PlanRule rule;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final res = ref.watch(planResultProvider(text));
+    final res = ref.watch(planResultProvider(rule));
     final r = res.value;
     return RamasScaffold(
       back: true,
@@ -44,7 +46,8 @@ class PlanResultadoScreen extends ConsumerWidget {
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
                       final router = GoRouter.of(context);
-                      if (!await showActivationSheet(context, text)) return;
+                      if (!await showActivationSheet(context, rule)) return;
+                      await mutate(ref, (repo) => repo.activate(rule));
                       router.go('/planes');
                       messenger.showSnackBar(
                         const SnackBar(
@@ -65,11 +68,11 @@ class PlanResultadoScreen extends ConsumerWidget {
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(child: Pill('Paso 2 de 2 · Resultado')),
+              Flexible(child: Pill('Paso 3 de 3 · Resultado')),
               Pill('6 meses'),
             ],
           ),
-          Text(text, style: h3(size: 24)),
+          Text(rule.title, style: h3(size: 24)),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -86,7 +89,9 @@ class PlanResultadoScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'más que lo que hiciste, si hubieras usado este plan',
+                      (r?.ganancia ?? 0) < 0
+                          ? 'menos que lo que hiciste: este plan habría perdido'
+                          : 'más que lo que hiciste, si hubieras usado este plan',
                       style: sans(13.5, color: RamasColors.onViolet),
                     ),
                   ],
@@ -116,7 +121,15 @@ class PlanResultadoScreen extends ConsumerWidget {
               style: sans(13, color: RamasColors.inkSoft),
             ),
             const SizedBox(height: 12),
-            FadeSlideIn(i: 1, child: PlanLineChart(r)),
+            FadeSlideIn(
+              i: 1,
+              child: Semantics(
+                label:
+                    'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
+                    'lo que hiciste terminó en ${money(r.hecho.last)}.',
+                child: PlanLineChart(r),
+              ),
+            ),
             const SizedBox(height: 24),
             _Title('Mes a mes', '¿Ganó tu plan?'),
             const SizedBox(height: 4),
@@ -125,7 +138,14 @@ class PlanResultadoScreen extends ConsumerWidget {
               style: sans(13, color: RamasColors.inkSoft),
             ),
             const SizedBox(height: 12),
-            FadeSlideIn(i: 2, child: MonthlyDiffChart(r)),
+            FadeSlideIn(
+              i: 2,
+              child: Semantics(
+                label:
+                    'Columnas: tu plan ganó en ${r.monthly.where((d) => d > 0).length} de ${r.months.length} meses.',
+                child: MonthlyDiffChart(r),
+              ),
+            ),
             const SizedBox(height: 24),
             _Title('Si el futuro cambia', 'Próximos 3 meses'),
             const SizedBox(height: 4),
@@ -134,7 +154,16 @@ class PlanResultadoScreen extends ConsumerWidget {
               style: sans(14.5, color: RamasColors.inkSoft),
             ),
             const SizedBox(height: 14),
-            FadeSlideIn(i: 3, child: ScenarioBars(r.scenarios)),
+            FadeSlideIn(
+              i: 3,
+              child: Semantics(
+                label: [
+                  for (final (n, v) in r.scenarios)
+                    '$n: ${money(v, signed: true)}',
+                ].join('. '),
+                child: ScenarioBars(r.scenarios),
+              ),
+            ),
             Text(
               'El pasado no garantiza el futuro.',
               style: sans(13.5, color: RamasColors.inkSoft),
@@ -142,7 +171,7 @@ class PlanResultadoScreen extends ConsumerWidget {
             const SizedBox(height: 16),
           ],
         ),
-        retry: () => ref.invalidate(planResultProvider(text)),
+        retry: () => ref.invalidate(planResultProvider(rule)),
       ),
     );
   }
