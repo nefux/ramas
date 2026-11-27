@@ -99,12 +99,21 @@ class RuleEditor extends StatelessWidget {
         1.0,
         (num v) => '$v días',
       ),
-      RuleKind.convertOnRate => (
-        'Si el dólar baja de',
-        1000.0,
-        1500.0,
+      RuleKind.convertOnRate ||
+      RuleKind.buyOnRate => ('Si el dólar baja de', 1000.0, 1500.0, 10.0, dots),
+      RuleKind.buyMonthly => (
+        'Cuánto comprar por mes',
         10.0,
-        dots,
+        500.0,
+        10.0,
+        money,
+      ),
+      RuleKind.saveGoal => (
+        'Cuánto guardar de cada cobro',
+        5.0,
+        80.0,
+        5.0,
+        (num v) => '$v %',
       ),
     };
     final warning = rule.warning;
@@ -143,6 +152,16 @@ class RuleEditor extends StatelessWidget {
           shown: fmt(rule.value),
           onChanged: (v) => onChanged(rule.copyWith(value: v.round())),
         ),
+        if (rule.kind == RuleKind.saveGoal)
+          _SliderField(
+            label: 'Meta',
+            value: rule.goal.toDouble(),
+            min: 500,
+            max: 10000,
+            step: 250,
+            shown: money(rule.goal),
+            onChanged: (v) => onChanged(rule.copyWith(goal: v.round())),
+          ),
         _SliderField(
           label: 'Límite por movimiento',
           value: rule.limit.toDouble(),
@@ -296,5 +315,50 @@ class _NotUnderstood extends StatelessWidget {
       const SizedBox(height: 8),
       RamasButton('Editar mi texto', onPressed: () => context.pop()),
     ],
+  );
+}
+
+/// `/plan/rama`: una rama nueva a partir de otra (un plan pasado, el activo o una
+/// plantilla). Se edita y al probarla se compara sola con la rama de origen.
+class PlanRamaScreen extends StatefulWidget {
+  const PlanRamaScreen(this.base, {super.key, required this.from});
+  final PlanRule base;
+
+  /// De dónde sale: "tu plan de jun–sep", "Págate primero", etc.
+  final String from;
+  @override
+  State<PlanRamaScreen> createState() => _RamaState();
+}
+
+class _RamaState extends State<PlanRamaScreen> {
+  late PlanRule _rule = widget.base;
+
+  @override
+  Widget build(BuildContext context) => RamasScaffold(
+    back: true,
+    header: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        const Pill('Rama nueva'),
+        Text('Ajustala a tu manera', style: h3()),
+        Text(
+          'Sale de: ${widget.from}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
+        ),
+      ],
+    ),
+    bottom: RamasButton(
+      _rule == widget.base
+          ? 'Probar esta rama'
+          : 'Probar y comparar con la original',
+      onPressed: () => context.push(
+        '/plan/resultado',
+        extra: (_rule, _rule == widget.base ? <PlanRule>[] : [widget.base]),
+      ),
+    ),
+    body: RuleEditor(_rule, onChanged: (r) => setState(() => _rule = r)),
   );
 }

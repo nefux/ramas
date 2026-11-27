@@ -1,7 +1,9 @@
 /// Dólares: `US$2.074`, `+US$184`, `−US$48`, `+US$2,40`. En Argentina "$" solo
 /// significa pesos, así que los dólares siempre llevan "US$".
 String money(num v, {bool signed = false}) {
-  final sign = v < 0 ? '−' : (signed ? '+' : '');
+  final sign = v < 0
+      ? '−'
+      : (signed && v != 0 ? '+' : ''); // el cero no lleva signo
   return '${sign}US\$${dots(v.abs())}';
 }
 

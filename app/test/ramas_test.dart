@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ramas/core/router.dart';
+import 'package:ramas/data/models.dart';
+import 'package:ramas/data/plan_parser.dart';
+import 'package:ramas/data/repository.dart';
+import 'package:ramas/main.dart';
+import 'package:ramas/ui/screens/plan_objetivo_screen.dart';
+
+void main() {
+  test('entiende compra por cotización, compra periódica y meta', () {
+    expect(
+      parsePlan('Comprar dólares si baja de 1.200'),
+      const PlanRule(kind: RuleKind.buyOnRate, value: 1200),
+    );
+    expect(
+      parsePlan(r'Comprar US$100 todos los meses'),
+      const PlanRule(kind: RuleKind.buyMonthly, value: 100),
+    );
+    expect(
+      parsePlan(r'Juntar US$3.000 guardando el 25 %'),
+      const PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 3000),
+    );
+  });
+
+  test('"guardar hasta la meta" deja de sumar al llegar', () async {
+    final repo = DemoRepository();
+    // 25 % de US$1.200 = US$300 por mes: la meta de US$600 se cumple en 2 meses.
+    final r = await repo.testPlan(
+      const PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 600),
+    );
+    expect(r.monthly.skip(2).every((d) => d == 0), isTrue);
+    expect(r.monthly.take(2).any((d) => d != 0), isTrue);
+  });
+
+  test('activar un plan guarda el anterior como rama pasada', () async {
+    final repo = DemoRepository();
+    final before = (await repo.pastPlans()).length;
+    await repo.activate(const PlanRule(kind: RuleKind.buyMonthly, value: 100));
+    final past = await repo.pastPlans();
+    expect(past.length, before + 1);
+    expect(past.first.rule, PlanRule.demo); // el más reciente primero
+  });
+
+  test('opciones por objetivo: 3 caminos y aviso si no alcanza', () {
+    const p = Profile(income: 1200, incomeEvery: 'una vez por mes', spend: 840);
+    final (ok, noWarning) = goalOptions('Un viaje', 2400, 12, p);
+    expect(ok.length, 3);
+    expect(noWarning, isNull);
+    final (_, warning) = goalOptions('Algo grande', 10000, 6, p);
+    expect(warning, isNotNull);
+  });
+
+  group('pantallas', () {
+    void phone(WidgetTester t) {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+    }
+
+    testWidgets('rama desde un plan pasado se compara con la original', (
+      t,
+    ) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/planes');
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Crear rama desde acá'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Crear rama desde acá'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Sale de: tu plan del 1 jun'), findsOneWidget);
+      await t.drag(find.byType(Slider).first, const Offset(80, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Probar y comparar con la original'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('RAMAS LADO A LADO'));
+      expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
+    });
+
+    testWidgets('objetivo arma opciones y las compara', (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/plan/objetivo');
+      await t.pumpAndSettle();
+      expect(find.text('CAMINOS POSIBLES'), findsOneWidget);
+      await t.tap(find.text('Comparar estas opciones'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('RAMAS LADO A LADO'));
+      expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
+    });
+  });
+}

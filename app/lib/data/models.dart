@@ -32,34 +32,48 @@ class Account {
   );
 }
 
-/// Tipos de plan que entiende el agente (los 4 ejemplos de la demo).
-enum RuleKind { savePct, saveFixed, yieldIdle, convertOnRate }
+/// Tipos de plan que entiende el agente.
+enum RuleKind {
+  savePct, // guardar el X % de cada cobro
+  saveFixed, // guardar US$X de cada cobro
+  yieldIdle, // poner a rendir lo que no uses en X días
+  convertOnRate, // pasar a pesos si el dólar baja de X
+  buyOnRate, // comprar dólares si baja de X
+  buyMonthly, // comprar US$X todos los meses (compra periódica)
+  saveGoal, // guardar el X % hasta juntar la meta
+}
 
-/// Plan interpretado y editable. [value] según [kind]: %, $, días o cotización.
+/// Plan interpretado y editable. [value] según [kind]: %, US$, días o cotización.
 class PlanRule {
   const PlanRule({
     required this.kind,
     required this.value,
     this.limit = 500,
     this.cushion = 200000,
+    this.goal = 0,
   });
   final RuleKind kind;
   final num value;
 
-  /// Máximo por movimiento.
+  /// Máximo por movimiento (US$).
   final num limit;
 
   /// Pesos (ARS) que el agente nunca toca.
   final num cushion;
 
+  /// Meta en US$ (solo [RuleKind.saveGoal]).
+  final num goal;
+
   static const demo = PlanRule(kind: RuleKind.savePct, value: 30);
 
-  PlanRule copyWith({num? value, num? limit, num? cushion}) => PlanRule(
-    kind: kind,
-    value: value ?? this.value,
-    limit: limit ?? this.limit,
-    cushion: cushion ?? this.cushion,
-  );
+  PlanRule copyWith({num? value, num? limit, num? cushion, num? goal}) =>
+      PlanRule(
+        kind: kind,
+        value: value ?? this.value,
+        limit: limit ?? this.limit,
+        cushion: cushion ?? this.cushion,
+        goal: goal ?? this.goal,
+      );
 
   String get title => switch (kind) {
     RuleKind.savePct => 'Guardar el $value % de lo que cobro en dólares',
@@ -67,6 +81,10 @@ class PlanRule {
     RuleKind.yieldIdle => 'Poner a rendir lo que no use en $value días',
     RuleKind.convertOnRate =>
       'Pasar a pesos si el dólar baja de ${dots(value)}',
+    RuleKind.buyOnRate => 'Comprar dólares si baja de ${dots(value)}',
+    RuleKind.buyMonthly => 'Comprar ${money(value)} todos los meses',
+    RuleKind.saveGoal =>
+      'Guardar el $value % de cada cobro hasta juntar ${money(goal)}',
   };
 
   /// Frase corta para "¿Por qué?": "guardar el 30 % de cada cobro".
@@ -76,16 +94,28 @@ class PlanRule {
     RuleKind.yieldIdle => 'poner a rendir lo que no uses en $value días',
     RuleKind.convertOnRate =>
       'pasar a pesos si el dólar baja de ${dots(value)}',
+    RuleKind.buyOnRate => 'comprar dólares si baja de ${dots(value)}',
+    RuleKind.buyMonthly => 'comprar ${money(value)} todos los meses',
+    RuleKind.saveGoal =>
+      'guardar el $value % de cada cobro hasta juntar ${money(goal)}',
   };
 
   String get when => switch (kind) {
-    RuleKind.savePct || RuleKind.saveFixed => 'Cada vez que cobrás',
+    RuleKind.savePct ||
+    RuleKind.saveFixed ||
+    RuleKind.saveGoal => 'Cada vez que cobrás',
     RuleKind.yieldIdle => 'Si pasan $value días sin usarla',
-    RuleKind.convertOnRate => 'Si 1 dólar baja de ${dots(value)} pesos',
+    RuleKind.convertOnRate ||
+    RuleKind.buyOnRate => 'Si 1 dólar baja de ${dots(value)} pesos',
+    RuleKind.buyMonthly => 'Una vez por mes',
   };
 
   String get where => switch (kind) {
-    RuleKind.savePct || RuleKind.saveFixed => 'A dólares',
+    RuleKind.savePct ||
+    RuleKind.saveFixed ||
+    RuleKind.saveGoal ||
+    RuleKind.buyOnRate ||
+    RuleKind.buyMonthly => 'A dólares',
     RuleKind.yieldIdle => 'A rendimiento',
     RuleKind.convertOnRate => 'A pesos',
   };
@@ -93,8 +123,8 @@ class PlanRule {
   /// Aviso en lenguaje simple cuando el plan choca con su límite (null = todo bien).
   String? get warning {
     final move = switch (kind) {
-      RuleKind.savePct => 1200 * value / 100,
-      RuleKind.saveFixed => value,
+      RuleKind.savePct || RuleKind.saveGoal => 1200 * value / 100,
+      RuleKind.saveFixed || RuleKind.buyMonthly => value,
       _ => 0,
     };
     if (move <= limit) return null;
@@ -108,10 +138,34 @@ class PlanRule {
       other.kind == kind &&
       other.value == value &&
       other.limit == limit &&
-      other.cushion == cushion;
+      other.cushion == cushion &&
+      other.goal == goal;
 
   @override
-  int get hashCode => Object.hash(kind, value, limit, cushion);
+  int get hashCode => Object.hash(kind, value, limit, cushion, goal);
+}
+
+/// Un plan que estuvo activo antes: una rama pasada desde la que se puede crear otra.
+class PlanVersion {
+  const PlanVersion(this.rule, {required this.since, required this.until});
+  final PlanRule rule;
+  final String since, until;
+}
+
+/// Lo que la app sabe de tus movimientos para armar opciones (calculado, no por IA).
+class Profile {
+  const Profile({
+    required this.income,
+    required this.incomeEvery,
+    required this.spend,
+  });
+
+  /// Cobro promedio (US$) y cada cuánto llega.
+  final num income;
+  final String incomeEvery;
+
+  /// Gasto mensual promedio (US$).
+  final num spend;
 }
 
 class ActivePlan {

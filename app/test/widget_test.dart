@@ -81,7 +81,7 @@ void main() {
       await t.tap(find.text('Probar este plan'));
       await t.pumpAndSettle();
       expect(find.textContaining('cada vez que me paguen'), findsOneWidget);
-      expect(find.textContaining('PASO 3 DE 3'), findsOneWidget);
+      expect(find.textContaining('RESULTADO'), findsOneWidget);
     },
   );
 

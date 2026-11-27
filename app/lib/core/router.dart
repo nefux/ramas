@@ -6,6 +6,7 @@ import '../ui/screens/historial_screen.dart';
 import '../ui/screens/inicio_screen.dart';
 import '../ui/screens/plan_entendido_screen.dart';
 import '../ui/screens/plan_nuevo_screen.dart';
+import '../ui/screens/plan_objetivo_screen.dart';
 import '../ui/screens/plan_resultado_screen.dart';
 import '../ui/screens/planes_screen.dart';
 import '../ui/screens/propuesta_screen.dart';
@@ -22,10 +23,29 @@ final router = GoRouter(
       builder: (_, s) =>
           PlanEntendidoScreen(s.extra as String? ?? planExamples.first),
     ),
+    // extra: una regla, o (regla, ramas para comparar).
     GoRoute(
       path: '/plan/resultado',
-      builder: (_, s) =>
-          PlanResultadoScreen(s.extra as PlanRule? ?? PlanRule.demo),
+      builder: (_, s) => switch (s.extra) {
+        (final PlanRule r, final List<PlanRule> c) => PlanResultadoScreen(
+          r,
+          compare: c,
+        ),
+        final PlanRule r => PlanResultadoScreen(r),
+        _ => const PlanResultadoScreen(PlanRule.demo),
+      },
+    ),
+    // extra: (regla de origen, de dónde sale).
+    GoRoute(
+      path: '/plan/rama',
+      builder: (_, s) => switch (s.extra) {
+        (final PlanRule r, final String from) => PlanRamaScreen(r, from: from),
+        _ => const PlanRamaScreen(PlanRule.demo, from: 'tu plan'),
+      },
+    ),
+    GoRoute(
+      path: '/plan/objetivo',
+      builder: (_, _) => const PlanObjetivoScreen(),
     ),
     GoRoute(
       path: '/aprobar/:id',

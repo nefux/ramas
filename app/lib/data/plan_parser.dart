@@ -1,6 +1,6 @@
 import 'models.dart';
 
-/// Intérprete de respaldo (§3.1 fallback_parser): entiende los 4 tipos de plan de la demo
+/// Intérprete de respaldo (§3.1 fallback_parser): entiende los tipos de plan de la demo
 /// sin IA. Devuelve null si no entiende; la pantalla "Así lo entendimos" lo explica.
 PlanRule? parsePlan(String text) {
   final t = text.toLowerCase();
@@ -12,18 +12,32 @@ PlanRule? parsePlan(String text) {
   final pct = find(r'(\d{1,3})\s*%');
   final days = find(r'(\d{1,3})\s*d[ií]as?');
   final usd = find(r'\$\s*(\d[\d.]*)');
-  final bigNumber = find(r'(\d{1,3}(?:\.\d{3})+|\d{4,})');
+  final bigNumber = find(r'(?<![\$\d.])(\d{1,3}(?:\.\d{3})+|\d{4,})');
   final dollar = RegExp(r'd[oó]lar').hasMatch(t);
   final drops = RegExp(r'baja|debajo|menos de|cae').hasMatch(t);
+  final buys = RegExp(r'compr').hasMatch(t);
+  final monthly = RegExp(r'cada mes|todos los meses|por mes|mensual')
+      .hasMatch(t);
+  final goal = RegExp(r'meta|juntar|hasta tener|hasta llegar').hasMatch(t);
 
   if (t.contains('rend')) {
     return PlanRule(kind: RuleKind.yieldIdle, value: (days ?? 7).clamp(1, 30));
   }
   if (dollar && drops && bigNumber != null) {
     return PlanRule(
-      kind: RuleKind.convertOnRate,
+      kind: buys ? RuleKind.buyOnRate : RuleKind.convertOnRate,
       value: bigNumber.clamp(1000, 1500),
     );
+  }
+  if (goal && usd != null) {
+    return PlanRule(
+      kind: RuleKind.saveGoal,
+      value: (pct ?? 20).clamp(5, 80),
+      goal: usd.clamp(100, 50000),
+    );
+  }
+  if (buys && monthly && usd != null) {
+    return PlanRule(kind: RuleKind.buyMonthly, value: usd.clamp(10, 1000));
   }
   if (pct != null && pct > 0) {
     return PlanRule(kind: RuleKind.savePct, value: pct.clamp(5, 80));

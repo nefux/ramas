@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
-import '../../core/money.dart';
 import '../../data/models.dart';
+import '../../data/templates.dart';
 import '../../state/providers.dart';
 import '../components/activation_sheet.dart';
 import '../components/brand.dart';
@@ -15,14 +16,54 @@ import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
-class PlanResultadoScreen extends ConsumerWidget {
-  const PlanResultadoScreen(this.rule, {super.key});
+/// `/plan/resultado`: qué habría pasado con [rule] y, opcionalmente, con otras
+/// ramas en la misma gráfica (hasta 2), sin ordenarlas por ganancia.
+class PlanResultadoScreen extends ConsumerStatefulWidget {
+  const PlanResultadoScreen(this.rule, {super.key, this.compare = const []});
   final PlanRule rule;
+  final List<PlanRule> compare;
+  @override
+  ConsumerState<PlanResultadoScreen> createState() => _ResultadoState();
+}
+
+class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
+  late final List<PlanRule> _others = widget.compare.take(2).toList();
+
+  PlanRule get rule => widget.rule;
+
+  Future<void> _activate() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    if (!await showActivationSheet(context, rule)) return;
+    await mutate(ref, (repo) => repo.activate(rule));
+    router.go('/planes');
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Tu plan quedó activo. Te pediremos OK antes de cada movimiento.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addBranch() async {
+    final picked = await showBranchPicker(
+      context,
+      ref,
+      exclude: [rule, ..._others],
+    );
+    if (picked != null) setState(() => _others.add(picked));
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final res = ref.watch(planResultProvider(rule));
     final r = res.value;
+    final others = [
+      for (final (i, o) in _others.indexed)
+        if (ref.watch(planResultProvider(o)).value case final or?)
+          (o, or, branchColors[i]),
+    ];
     return RamasScaffold(
       back: true,
       bottom: r == null
@@ -41,23 +82,7 @@ class PlanResultadoScreen extends ConsumerWidget {
                 ),
                 Expanded(
                   flex: 2,
-                  child: RamasButton(
-                    'Activar mi plan',
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final router = GoRouter.of(context);
-                      if (!await showActivationSheet(context, rule)) return;
-                      await mutate(ref, (repo) => repo.activate(rule));
-                      router.go('/planes');
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Tu plan quedó activo. Te pediremos OK antes de cada movimiento.',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                  child: RamasButton('Activar mi plan', onPressed: _activate),
                 ),
               ],
             ),
@@ -68,7 +93,7 @@ class PlanResultadoScreen extends ConsumerWidget {
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(child: Pill('Paso 3 de 3 · Resultado')),
+              Flexible(child: Pill('Resultado · simulación')),
               Pill('6 meses'),
             ],
           ),
@@ -106,13 +131,15 @@ class PlanResultadoScreen extends ConsumerWidget {
         (r) => ListView(
           padding: const EdgeInsets.only(bottom: 16),
           children: [
-            _Title('Comparación', 'Tu plata, mes a mes'),
+            const _Title('Comparación', 'Tu plata, mes a mes'),
             const SizedBox(height: 8),
-            const Wrap(
+            Wrap(
               spacing: 16,
+              runSpacing: 6,
               children: [
-                LegendDot(RamasColors.ochre, 'Lo que hiciste'),
-                LegendDot(RamasColors.violet, 'Con tu plan'),
+                const LegendDot(RamasColors.ochre, 'Lo que hiciste'),
+                LegendDot(RamasColors.violet, shortName(rule)),
+                for (final (o, _, c) in others) LegendDot(c, shortName(o)),
               ],
             ),
             const SizedBox(height: 4),
@@ -127,11 +154,34 @@ class PlanResultadoScreen extends ConsumerWidget {
                 label:
                     'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
                     'lo que hiciste terminó en ${money(r.hecho.last)}.',
-                child: PlanLineChart(r),
+                child: PlanLineChart(
+                  r,
+                  others: [
+                    for (final (o, or, c) in others)
+                      (shortName(o), or.conPlan, c),
+                  ],
+                ),
               ),
             ),
+            const SizedBox(height: 12),
+            if (others.isNotEmpty) ...[
+              _BranchTable(
+                rows: [
+                  (rule, r, RamasColors.violet),
+                  for (final o in others) o,
+                ],
+                onRemove: (o) => setState(() => _others.remove(o)),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_others.length < 2)
+              RamasButton(
+                others.isEmpty ? 'Comparar con otra rama' : 'Sumar otra rama',
+                kind: RamasButtonKind.soft,
+                onPressed: _addBranch,
+              ),
             const SizedBox(height: 24),
-            _Title('Mes a mes', '¿Ganó tu plan?'),
+            const _Title('Mes a mes', '¿Ganó tu plan?'),
             const SizedBox(height: 4),
             Text(
               'Violeta: ganó ese mes. Coral: perdió.',
@@ -147,7 +197,7 @@ class PlanResultadoScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
-            _Title('Si el futuro cambia', 'Próximos 3 meses'),
+            const _Title('Si el futuro cambia', 'Próximos 3 meses'),
             const SizedBox(height: 4),
             Text(
               'Tu plan no siempre gana. Así se vería.',
@@ -165,17 +215,163 @@ class PlanResultadoScreen extends ConsumerWidget {
               ),
             ),
             Text(
-              'Datos de ejemplo · cotización dólar–peso de jun a nov. '
-              'El pasado no garantiza el futuro.',
-              style: sans(13.5, color: RamasColors.inkSoft),
+              'Simulación con datos de ejemplo · cotización dólar–peso de jun a nov. '
+              'El pasado no garantiza el futuro. No es una recomendación de inversión.',
+              style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
             ),
-            const SizedBox(height: 16),
           ],
         ),
         retry: () => ref.invalidate(planResultProvider(rule)),
       ),
     );
   }
+}
+
+/// Resumen lado a lado de las ramas comparadas, en el orden en que se eligieron.
+class _BranchTable extends StatelessWidget {
+  const _BranchTable({required this.rows, required this.onRemove});
+  final List<(PlanRule, PlanResult, Color)> rows;
+  final ValueChanged<PlanRule> onRemove;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: RamasColors.border),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('RAMAS LADO A LADO', style: monoLabel()),
+        const SizedBox(height: 2),
+        Text(
+          'En el orden en que las elegiste, no por ganancia.',
+          style: sans(12.5, color: RamasColors.inkSoft),
+        ),
+        for (final (i, (rule, res, color)) in rows.indexed)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              spacing: 10,
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        i == 0 ? '${shortName(rule)} · esta' : shortName(rule),
+                        style: sans(14.5, w: FontWeight.w700, ls: -.02),
+                      ),
+                      Text(
+                        '${money(res.ganancia, signed: true)} · ganó '
+                        '${res.monthly.where((d) => d > 0).length} de ${res.months.length} meses · '
+                        'peor mes ${money(res.monthly.reduce((a, b) => a < b ? a : b), signed: true)}',
+                        style: sans(12.5, color: RamasColors.inkSoft),
+                      ),
+                    ],
+                  ),
+                ),
+                if (i > 0)
+                  IconButton(
+                    tooltip: 'Quitar de la comparación',
+                    onPressed: () => onRemove(rule),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    color: RamasColors.inkSoft,
+                  )
+                else
+                  const SizedBox(width: 40),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Hoja para elegir una rama a comparar: tu plan activo, tus planes pasados o una idea.
+Future<PlanRule?> showBranchPicker(
+  BuildContext context,
+  WidgetRef ref, {
+  List<PlanRule> exclude = const [],
+}) {
+  final active = ref.read(planProvider).value;
+  final past = ref.read(pastPlansProvider).value ?? const [];
+  final options = <(String group, String name, PlanRule rule)>[
+    if (active != null)
+      ('Tu plan', 'Activo desde ${active.since}', active.rule),
+    for (final v in past)
+      ('Tus ramas pasadas', '${v.since} – ${v.until}', v.rule),
+    for (final t in planTemplates) ('Ideas para empezar', t.name, t.rule),
+  ].where((o) => !exclude.contains(o.$3)).toList();
+  return showModalBottomSheet<PlanRule>(
+    context: context,
+    backgroundColor: RamasColors.cream,
+    showDragHandle: true,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(RamasRadius.m)),
+    ),
+    builder: (c) => SheetBody(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('COMPARAR', style: monoLabel()),
+            const SizedBox(height: 6),
+            Text(
+              '¿Contra qué rama?',
+              style: h3(color: RamasColors.ink, size: 24),
+            ),
+            for (final (i, (group, name, r)) in options.indexed) ...[
+              if (i == 0 || options[i - 1].$1 != group)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14, bottom: 6),
+                  child: Text(group.toUpperCase(), style: monoLabel()),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: RamasColors.card,
+                  borderRadius: BorderRadius.circular(RamasRadius.s),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(RamasRadius.s),
+                    onTap: () => Navigator.pop(c, r),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: sans(15, w: FontWeight.w700, ls: -.02),
+                          ),
+                          Text(
+                            r.title,
+                            style: sans(13, color: RamasColors.inkSoft),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Title extends StatelessWidget {

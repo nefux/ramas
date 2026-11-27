@@ -92,7 +92,27 @@ class _State extends State<PlanNuevoScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => context.push('/plan/objetivo'),
+              icon: const Icon(
+                Icons.flag_outlined,
+                size: 18,
+                color: RamasColors.violet,
+              ),
+              label: Text(
+                '¿No sabés qué regla? Armalo con tu objetivo',
+                style: sans(
+                  13.5,
+                  w: FontWeight.w600,
+                  color: RamasColors.violet,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           RamasButton(
             'Entender mi plan',
             onPressed: _c.text.trim().isEmpty

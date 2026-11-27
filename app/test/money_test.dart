@@ -8,6 +8,7 @@ void main() {
     expect(money(-48), r'−US$48');
     expect(money(1234567), r'US$1.234.567');
     expect(money(2.4, signed: true), r'+US$2,40');
+    expect(money(0, signed: true), r'US$0');
   });
 
   test('pesos con \$ y sin decimales', () {

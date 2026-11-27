@@ -17,19 +17,31 @@ Widget _month(List<String> m, double v) => Padding(
   child: Text(m[v.toInt()], style: monoLabel()),
 );
 
-/// Línea "lo que hiciste" vs "con tu plan", con tooltip al tocar.
+/// Colores de las ramas comparadas (la principal es violeta).
+const branchColors = [RamasColors.green, RamasColors.inkSoft];
+
+/// Línea "lo que hiciste" vs "con tu plan", con tooltip al tocar. [others] son
+/// otras ramas para comparar (punteadas, hasta 2).
 class PlanLineChart extends StatelessWidget {
-  const PlanLineChart(this.r, {super.key});
+  const PlanLineChart(this.r, {super.key, this.others = const []});
   final PlanResult r;
+  final List<(String, List<num>, Color)> others;
 
   // Rango del eje redondeado a 200 para que quepan ambas líneas.
   double get _lo => (_all.reduce(math.min) / 200).floor() * 200;
   double get _hi => (_all.reduce(math.max) / 200).ceil() * 200;
   List<double> get _all => [
-    for (final v in [...r.hecho, ...r.conPlan]) v.toDouble(),
+    for (final v in [...r.hecho, ...r.conPlan, for (final o in others) ...o.$2])
+      v.toDouble(),
   ];
 
-  LineChartBarData _bar(List<num> v, Color c, double t) => LineChartBarData(
+  LineChartBarData _bar(
+    List<num> v,
+    Color c,
+    double t, {
+    bool dashed = false,
+  }) => LineChartBarData(
+    dashArray: dashed ? const [6, 4] : null,
     spots: [
       for (var i = 0; i < v.length; i++)
         FlSpot(i.toDouble(), _lo + (v[i] - _lo) * t),
@@ -97,6 +109,7 @@ class PlanLineChart extends StatelessWidget {
             lineBarsData: [
               _bar(r.hecho, RamasColors.ochre, t),
               _bar(r.conPlan, RamasColors.violet, t),
+              for (final o in others) _bar(o.$2, o.$3, t, dashed: true),
             ],
             lineTouchData: LineTouchData(
               touchTooltipData: LineTouchTooltipData(
@@ -138,6 +151,21 @@ class PlanLineChart extends StatelessWidget {
                                     'Lo que hiciste  ${money(r.hecho[s.spotIndex])}\n',
                                 style: _tipStyle,
                               ),
+                              for (final o in others) ...[
+                                TextSpan(
+                                  text: '— ',
+                                  style: _tipStyle.copyWith(
+                                    color: o.$3 == RamasColors.inkSoft
+                                        ? RamasColors.border
+                                        : RamasColors.greenSoft,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text:
+                                      '${o.$1}  ${money(o.$2[s.spotIndex])}\n',
+                                  style: _tipStyle,
+                                ),
+                              ],
                               TextSpan(
                                 text:
                                     'Diferencia  ${money(r.diff[s.spotIndex], signed: true)}',

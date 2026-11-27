@@ -19,6 +19,13 @@ final planProvider = FutureProvider<ActivePlan?>(
   (r) => r.watch(repositoryProvider).plan(),
 );
 
+final pastPlansProvider = FutureProvider<List<PlanVersion>>(
+  (r) => r.watch(repositoryProvider).pastPlans(),
+);
+final profileProvider = FutureProvider<Profile>(
+  (r) => r.watch(repositoryProvider).profile(),
+);
+
 final interpretProvider = FutureProvider.family<PlanRule?, String>(
   (r, text) => r.watch(repositoryProvider).interpret(text),
 );
@@ -33,6 +40,7 @@ Future<T> mutate<T>(WidgetRef ref, Future<T> Function(Repository) f) async {
     ..invalidate(accountProvider)
     ..invalidate(proposalsProvider)
     ..invalidate(historyProvider)
-    ..invalidate(planProvider);
+    ..invalidate(planProvider)
+    ..invalidate(pastPlansProvider);
   return out;
 }

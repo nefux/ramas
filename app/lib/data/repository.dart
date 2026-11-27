@@ -9,6 +9,12 @@ abstract class Repository {
   Future<List<Proposal>> proposals();
   Future<List<HistoryItem>> history();
   Future<ActivePlan?> plan();
+
+  /// Planes que estuvieron activos antes (ramas pasadas), del más reciente al más viejo.
+  Future<List<PlanVersion>> pastPlans();
+
+  /// Ingreso, frecuencia y gasto promedio, calculados de tus movimientos.
+  Future<Profile> profile();
   Future<void> approve(String id);
   Future<void> reject(String id);
 
@@ -38,6 +44,16 @@ class DemoRepository implements Repository {
   Account _acc = const Account(pesos: 788, dolares: 871, rendimiento: 415);
   num _rate = 1280;
   ActivePlan? _plan = const ActivePlan(PlanRule.demo, since: '1 oct');
+  final _past = <PlanVersion>[
+    const PlanVersion(
+      PlanRule(kind: RuleKind.savePct, value: 20),
+      since: '1 jun',
+      until: '30 sep',
+    ),
+  ];
+
+  /// Lo aprobado hacia la meta del plan "guardar hasta juntar".
+  num _goalSaved = 0;
   int _seq = 0;
 
   final _proposals = <Proposal>[];
@@ -137,6 +153,11 @@ class DemoRepository implements Repository {
   Future<List<HistoryItem>> history() async => List.of(_history.reversed);
   @override
   Future<ActivePlan?> plan() async => _plan;
+  @override
+  Future<List<PlanVersion>> pastPlans() async => List.of(_past.reversed);
+  @override
+  Future<Profile> profile() async =>
+      const Profile(income: 1200, incomeEvery: 'una vez por mes', spend: 840);
 
   String _now() {
     final n = DateTime.now();
@@ -178,6 +199,9 @@ class DemoRepository implements Repository {
   Future<void> approve(String id) async {
     final p = _take(id);
     if (p == null) return; // idempotente: no mueve plata dos veces
+    if (_plan?.rule.kind == RuleKind.saveGoal && p.dDolares > 0) {
+      _goalSaved += p.dDolares;
+    }
     _acc = _acc.add(pesos: p.dPesos, dolares: p.dDolares, rendimiento: p.dRend);
     _log(
       p.doneTitle,
@@ -245,6 +269,36 @@ class DemoRepository implements Repository {
             d * ((r.value - 1100) / 150).clamp(0, 2),
         ],
       ),
+      // Solo compra los meses en que el dólar bajó (ago y oct): a veces le gana a
+      // la compra periódica y a veces no; justo lo que conviene poder comparar.
+      RuleKind.buyOnRate => (
+        [
+          for (final d in [0, 0, 25, 0, 18, 0])
+            d * ((r.value - 1100) / 150).clamp(0, 2),
+        ],
+        [
+          for (final d in [10, 0, 20]) d * ((r.value - 1100) / 150).clamp(0, 2),
+        ],
+      ),
+      RuleKind.buyMonthly => (
+        [for (final d in _base30) d * r.value / 360],
+        [95 * r.value / 360, 22 * r.value / 360, -48 * r.value / 360],
+      ),
+      // Igual que "guardar el X %", pero deja de sumar al llegar a la meta.
+      RuleKind.saveGoal => () {
+        final perMonth = 1200 * r.value / 100;
+        final months = perMonth <= 0 ? 0 : (r.goal / perMonth).ceil();
+        return (
+          [
+            for (var i = 0; i < _base30.length; i++)
+              i < months ? _base30[i] * r.value / 30 : 0,
+          ],
+          [
+            for (final d in [95, 22, -48])
+              d * r.value / 30 * (months.clamp(0, 3) / 3),
+          ],
+        );
+      }(),
     };
     var acc = 0;
     return PlanResult(
@@ -264,7 +318,12 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> activate(PlanRule rule) async {
+    final prev = _plan;
+    if (prev != null) {
+      _past.add(PlanVersion(prev.rule, since: prev.since, until: 'hoy'));
+    }
     _plan = ActivePlan(rule, since: 'hoy');
+    _goalSaved = 0;
     _log(
       'Activaste tu plan',
       '"${rule.title}"',
@@ -312,8 +371,17 @@ class DemoRepository implements Repository {
     if (r == null) {
       return '$title a pesos. ${_plan == null ? 'No tenés un plan activo' : 'Tu plan está en pausa'}: no te propuso nada.';
     }
-    if (r.kind != RuleKind.savePct && r.kind != RuleKind.saveFixed) {
+    const onIncome = {
+      RuleKind.savePct,
+      RuleKind.saveFixed,
+      RuleKind.saveGoal,
+      RuleKind.buyMonthly,
+    };
+    if (!onIncome.contains(r.kind)) {
       return '$title a pesos. Tu plan no hace nada con cobros.';
+    }
+    if (r.kind == RuleKind.saveGoal && _goalSaved >= r.goal) {
+      return '$title. Ya llegaste a tu meta de ${money(r.goal)}: tu agente no aparta más.';
     }
     final saved = _proposeSave(usd, r);
     return saved <= 0
@@ -324,21 +392,28 @@ class DemoRepository implements Repository {
   /// Propone pasar a dólares la parte del cobro que dice el plan. Devuelve el monto.
   num _proposeSave(num usd, PlanRule r) {
     final title = 'Llegó tu cobro de ${money(usd)}';
-    final wanted = r.kind == RuleKind.savePct ? usd * r.value / 100 : r.value;
-    // Nunca supera el límite ni deja los pesos por debajo del colchón.
+    final wanted = switch (r.kind) {
+      RuleKind.savePct || RuleKind.saveGoal => usd * r.value / 100,
+      _ => r.value,
+    };
+    // Nunca supera el límite, ni la meta, ni deja los pesos por debajo del colchón.
     final saved = [
       wanted,
       r.limit,
       _acc.pesos - r.cushion / _rate,
+      if (r.kind == RuleKind.saveGoal) r.goal - _goalSaved,
     ].reduce((a, b) => a < b ? a : b).round();
     if (saved <= 0) return 0;
+    final verb = r.kind == RuleKind.buyMonthly ? 'Comprar' : 'Guardar';
+    final past = r.kind == RuleKind.buyMonthly ? 'Compraste' : 'Guardaste';
     _propose(
       Proposal(
         id: _id(),
         title: title,
-        action: 'Guardar ${money(saved)} en dólares',
-        doneTitle: 'Guardaste ${money(saved)} en dólares',
-        rejectedTitle: 'No guardaste ${money(saved)}',
+        action: '$verb ${money(saved)} en dólares',
+        doneTitle: '$past ${money(saved)} en dólares',
+        rejectedTitle:
+            'No ${verb == 'Comprar' ? 'compraste' : 'guardaste'} ${money(saved)}',
         lines: [
           (
             'Queda en pesos',
@@ -363,6 +438,40 @@ class DemoRepository implements Repository {
     _rate = (_rate * (1 + pct)).round();
     final head = 'El dólar ${pct < 0 ? 'bajó' : 'subió'} a ${dots(_rate)}.';
     final r = _live;
+    if (r != null && r.kind == RuleKind.buyOnRate) {
+      if (_rate >= r.value) {
+        return '$head Aún no baja de ${dots(r.value)}: tu agente espera.';
+      }
+      final buy = [
+        (_acc.pesos - r.cushion / _rate) * .3,
+        r.limit,
+      ].reduce((a, b) => a < b ? a : b).round();
+      if (buy <= 0) return '$head Tu colchón en pesos no deja comprar.';
+      _propose(
+        Proposal(
+          id: _id(),
+          title: 'El dólar bajó a ${dots(_rate)}',
+          action: 'Comprar ${money(buy)}',
+          doneTitle: 'Compraste ${money(buy)}',
+          rejectedTitle: 'No compraste ${money(buy)}',
+          lines: [
+            (
+              'Comprar dólares',
+              'con unos ${ars(buy * _rate)} · lo que dice tu plan',
+              buy,
+              true,
+            ),
+            ('Quedan en pesos', 'para tus gastos', _acc.pesos - buy, false),
+          ],
+          reason: 'Tu plan dice: **${r.rule}**. Hoy está a ${dots(_rate)}.',
+          rate: _rate,
+          expiresAt: DateTime.now().add(const Duration(hours: 2)),
+          dPesos: -buy,
+          dDolares: buy,
+        ),
+      );
+      return '$head Tu agente te pide OK para comprar ${money(buy)}.';
+    }
     if (r == null || r.kind != RuleKind.convertOnRate) {
       return '$head Tu plan no reacciona a la cotización.';
     }

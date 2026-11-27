@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
+import '../../data/templates.dart';
 import '../../state/providers.dart';
 import '../components/activation_sheet.dart';
 import '../components/brand.dart';
@@ -157,9 +158,10 @@ class _PlanBody extends ConsumerWidget {
       ),
       const SizedBox(height: 8),
       RamasButton(
-        'Probar otro plan',
+        'Crear una rama desde este plan',
         kind: RamasButtonKind.soft,
-        onPressed: () => context.push('/plan/nuevo'),
+        onPressed: () =>
+            context.push('/plan/rama', extra: (plan.rule, 'tu plan activo')),
       ),
       const SizedBox(height: 8),
       RamasButton(
@@ -181,6 +183,157 @@ class _PlanBody extends ConsumerWidget {
             );
         },
       ),
+      const SizedBox(height: 22),
+      _PastBranches(active: plan.rule),
+      const _Ideas(),
+    ],
+  );
+}
+
+/// Planes que estuvieron activos: se comparan con el actual o se usan de base.
+class _PastBranches extends ConsumerWidget {
+  const _PastBranches({this.active});
+  final PlanRule? active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final past = ref.watch(pastPlansProvider).value ?? const <PlanVersion>[];
+    if (past.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('TUS RAMAS PASADAS', style: monoLabel()),
+        const SizedBox(height: 8),
+        for (final v in past)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: RamasColors.border),
+              borderRadius: BorderRadius.circular(RamasRadius.s),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  v.rule.title,
+                  style: sans(15, w: FontWeight.w700, ls: -.02),
+                ),
+                Text(
+                  'Activa del ${v.since} al ${v.until}',
+                  style: sans(12.5, color: RamasColors.inkSoft),
+                ),
+                Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => context.push(
+                        '/plan/resultado',
+                        extra: (v.rule, [?active]),
+                      ),
+                      child: Text(
+                        active == null
+                            ? 'Ver cómo le fue'
+                            : 'Comparar con tu plan',
+                        style: sans(
+                          13.5,
+                          w: FontWeight.w600,
+                          color: RamasColors.violet,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => context.push(
+                        '/plan/rama',
+                        extra: (v.rule, 'tu plan del ${v.since} al ${v.until}'),
+                      ),
+                      child: Text(
+                        'Crear rama desde acá',
+                        style: sans(
+                          13.5,
+                          w: FontWeight.w600,
+                          color: RamasColors.violet,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+      ],
+    );
+  }
+}
+
+/// Plantillas basadas en principios comunes, más el armado por objetivo.
+class _Ideas extends StatelessWidget {
+  const _Ideas();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('IDEAS PARA EMPEZAR', style: monoLabel()),
+      const SizedBox(height: 4),
+      Text(
+        'Principios comunes de finanzas personales, listos para probar con tu historial. '
+        'No son recomendaciones: vos elegís.',
+        style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
+      ),
+      const SizedBox(height: 10),
+      RamasButton(
+        'Armar con mi objetivo',
+        onPressed: () => context.push('/plan/objetivo'),
+      ),
+      const SizedBox(height: 10),
+      for (final t in planTemplates)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: RamasColors.card,
+            borderRadius: BorderRadius.circular(RamasRadius.s),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(RamasRadius.s),
+              onTap: () => context.push('/plan/rama', extra: (t.rule, t.name)),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.name,
+                            style: sans(15, w: FontWeight.w700, ls: -.02),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(t.why, style: sans(13.5, height: 1.4)),
+                          const SizedBox(height: 4),
+                          Text(
+                            t.source,
+                            style: sans(
+                              12,
+                              color: RamasColors.inkSoft,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: RamasColors.inkSoft,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
     ],
   );
 }
@@ -194,9 +347,13 @@ class _NoPlan extends StatelessWidget {
         'Sin plan, tu agente no propone nada. Probá uno: no se mueve plata.',
       ),
       RamasButton(
-        'Probar un plan',
+        'Escribir mi plan',
+        kind: RamasButtonKind.soft,
         onPressed: () => context.push('/plan/nuevo'),
       ),
+      const SizedBox(height: 22),
+      const _PastBranches(),
+      const _Ideas(),
     ],
   );
 }
