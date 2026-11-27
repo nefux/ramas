@@ -13,7 +13,9 @@ abstract final class RamasColors {
   static const onViolet = Color(0xFFE4DBFF); // texto secundario sobre violeta
   static const amber = Color(0xFFFFB020); // esperando tu OK
   static const coral = Color(0xFFE0603F); // perdió / rechazado
-  static const green = Color(0xFF2E9E57); // rendimiento
+  static const green = Color(
+    0xFF1F7A43,
+  ); // rendimiento (oscuro: no se confunde con el ocre)
   static const ochre = Color(0xFFC08A3E); // lo que hiciste
   static const amberSoft = Color(0xFFFFF3D6);
   static const greenSoft = Color(0xFFE4F5EA);
