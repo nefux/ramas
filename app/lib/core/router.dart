@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/components/ramas_button.dart';
+import '../ui/screens/aprobar_screen.dart';
+import '../ui/screens/historial_screen.dart';
+import '../ui/screens/inicio_screen.dart';
 import '../ui/screens/placeholder_screen.dart';
 import '../ui/screens/shell.dart';
 
@@ -35,34 +37,16 @@ final router = GoRouter(
     StatefulShellRoute.indexedStack(
       builder: (c, s, shell) => Shell(shell),
       branches: [
-        _branch(
-          '/inicio',
-          'Inicio',
-          actions: (c) => [
-            RamasButton(
-              'Probar un plan',
-              onPressed: () => c.push('/plan/nuevo'),
-            ),
-          ],
-        ),
-        _branch('/planes', 'Mis planes'),
-        _branch('/aprobar', 'Esperando tu OK'),
-        _branch('/historial', 'Historial'),
+        _branch('/inicio', (_, _) => const InicioScreen()),
+        _branch('/planes', (_, _) => const PlaceholderScreen('Mis planes')),
+        _branch('/aprobar', (_, _) => const AprobarScreen()),
+        _branch('/historial', (_, _) => const HistorialScreen()),
       ],
     ),
   ],
 );
 
-StatefulShellBranch _branch(
-  String path,
-  String title, {
-  List<Widget> Function(BuildContext)? actions,
-}) => StatefulShellBranch(
-  routes: [
-    GoRoute(
-      path: path,
-      builder: (c, _) =>
-          PlaceholderScreen(title, actions: actions?.call(c) ?? const []),
-    ),
-  ],
-);
+StatefulShellBranch _branch(String path, GoRouterWidgetBuilder builder) =>
+    StatefulShellBranch(
+      routes: [GoRoute(path: path, builder: builder)],
+    );
