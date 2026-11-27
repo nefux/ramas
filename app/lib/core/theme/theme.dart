@@ -3,6 +3,38 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'tokens.dart';
 
+/// Inter con cifras tabulares. [ls] va en em (-0.045 = titulares apretados).
+TextStyle sans(
+  double size, {
+  FontWeight w = FontWeight.w500,
+  double ls = -0.01,
+  Color color = RamasColors.ink,
+  double? height,
+}) => GoogleFonts.inter(
+  fontSize: size,
+  fontWeight: w,
+  letterSpacing: size * ls,
+  color: color,
+  height: height,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
+
+/// Titular de pantalla: 800, apretado.
+TextStyle h3({Color color = RamasColors.cream, double size = 28}) =>
+    sans(size, w: FontWeight.w800, ls: -0.045, color: color, height: 1.05);
+
+/// Cifra grande (lima sobre violeta).
+TextStyle big({Color color = RamasColors.lime, double size = 60}) =>
+    sans(size, w: FontWeight.w800, ls: -0.055, color: color, height: 1);
+
+/// Etiquetas en mayúsculas, Fragment Mono 11 px (usa el texto ya en mayúsculas).
+TextStyle monoLabel({Color color = RamasColors.inkSoft, double size = 11}) =>
+    GoogleFonts.fragmentMono(
+      fontSize: size,
+      letterSpacing: size * .1,
+      color: color,
+    );
+
 ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,
@@ -14,23 +46,32 @@ ThemeData buildTheme() {
     ),
     scaffoldBackgroundColor: RamasColors.cream,
   );
-  final inter = GoogleFonts.interTextTheme(base.textTheme)
-      .apply(bodyColor: RamasColors.ink, displayColor: RamasColors.ink);
   return base.copyWith(
-    textTheme: inter.copyWith(
-      headlineLarge: inter.headlineLarge?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -1.8,
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final p in TargetPlatform.values)
+          p: const FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
+    textTheme: GoogleFonts.interTextTheme(base.textTheme)
+        .apply(bodyColor: RamasColors.ink, displayColor: RamasColors.ink),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: RamasColors.ink,
+      shape: const StadiumBorder(),
+      contentTextStyle: sans(14, w: FontWeight.w600, color: RamasColors.cream),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: RamasColors.cream,
+      indicatorColor: RamasColors.violet,
+      labelTextStyle: WidgetStatePropertyAll(sans(12, w: FontWeight.w600)),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected)
+              ? RamasColors.cream
+              : RamasColors.inkSoft,
+        ),
       ),
-      headlineMedium: inter.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -1.4,
-      ),
-      bodyMedium: inter.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
     ),
   );
 }
-
-/// Etiquetas en mayúsculas, Fragment Mono 11 px.
-TextStyle monoLabel({Color color = RamasColors.inkSoft}) =>
-    GoogleFonts.fragmentMono(fontSize: 11, letterSpacing: 0.6, color: color);

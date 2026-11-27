@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/theme.dart';
+import '../../core/theme/tokens.dart';
+import 'ramas_button.dart';
+
+const _steps = [
+  (
+    Icons.edit_note_rounded,
+    'Escribe tu plan',
+    'Con tus palabras: "guardar el 30 % de lo que cobro en dólares".',
+  ),
+  (
+    Icons.insights_rounded,
+    'Mira qué habría pasado',
+    'Lo probamos con tus últimos 6 meses antes de usar un peso.',
+  ),
+  (
+    Icons.verified_user_rounded,
+    'Tú apruebas cada movimiento',
+    'Tu agente propone; nada se mueve sin tu OK.',
+  ),
+];
+
+/// Hoja "Cómo funciona": los 3 pasos de ramas.
+Future<void> showHowItWorks(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: RamasColors.cream,
+  showDragHandle: true,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(RamasRadius.m)),
+  ),
+  builder: (c) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('CÓMO FUNCIONA', style: monoLabel()),
+          const SizedBox(height: 6),
+          Text(
+            'Tres pasos, y tú decides',
+            style: h3(color: RamasColors.ink, size: 24),
+          ),
+          const SizedBox(height: 16),
+          for (final (i, (icon, title, text)) in _steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: RamasColors.violetSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(icon, color: RamasColors.violet, size: 22),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${i + 1}. $title',
+                          style: sans(16, w: FontWeight.w700, ls: -.02),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          text,
+                          style: sans(
+                            14,
+                            color: RamasColors.inkSoft,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+          RamasButton('Entendido', onPressed: () => Navigator.pop(c)),
+        ],
+      ),
+    ),
+  ),
+);

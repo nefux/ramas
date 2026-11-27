@@ -1,30 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/tokens.dart';
 
 /// Franja violeta arriba (lo importante) + hoja crema abajo (detalle y botones).
+/// [back] muestra "volver" (o vuelve a Inicio si se entró directo por URL).
+/// [bottom] queda fijo abajo: la acción principal siempre a la vista.
+/// Alto de la cabecera más alta (Inicio: logo, etiqueta, cifra grande y texto).
+const headerMinHeight = 176.0;
+
 class RamasScaffold extends StatelessWidget {
   const RamasScaffold({
     super.key,
     required this.header,
     required this.body,
-    this.bottomBar,
+    this.back = false,
+    this.bottom,
   });
   final Widget header;
   final Widget body;
-  final Widget? bottomBar;
+  final bool back;
+  final Widget? bottom;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: RamasColors.violet,
-    bottomNavigationBar: bottomBar,
     body: SafeArea(
       bottom: false,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-            child: Align(alignment: Alignment.centerLeft, child: header),
+            padding: EdgeInsets.fromLTRB(22, back ? 8 : 24, 22, 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (back) ...[
+                  IconButton(
+                    tooltip: 'Volver',
+                    style: IconButton.styleFrom(
+                      backgroundColor: RamasColors.cream.withValues(alpha: .14),
+                      foregroundColor: RamasColors.cream,
+                    ),
+                    onPressed: () => context.canPop()
+                        ? context.pop()
+                        : context.go('/inicio'),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                // Alto mínimo común: la hoja crema empieza a la misma altura en todas las pestañas.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: double.infinity,
+                    minHeight: headerMinHeight,
+                  ),
+                  child: Align(alignment: Alignment.topLeft, child: header),
+                ),
+              ],
+            ),
           ),
           Expanded(
             child: Container(
@@ -35,10 +68,24 @@ class RamasScaffold extends StatelessWidget {
                   top: Radius.circular(RamasRadius.m),
                 ),
               ),
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
               child: body,
             ),
           ),
+          if (bottom != null)
+            Container(
+              padding: EdgeInsets.fromLTRB(
+                22,
+                10,
+                22,
+                12 + MediaQuery.paddingOf(context).bottom,
+              ),
+              decoration: const BoxDecoration(
+                color: RamasColors.cream,
+                border: Border(top: BorderSide(color: RamasColors.border)),
+              ),
+              child: bottom,
+            ),
         ],
       ),
     ),

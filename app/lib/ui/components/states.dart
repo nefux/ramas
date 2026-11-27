@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 
 class EmptyState extends StatelessWidget {
   const EmptyState(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Center(
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      style: const TextStyle(color: RamasColors.inkSoft),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Center(
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: sans(14, color: RamasColors.inkSoft),
+      ),
     ),
   );
 }

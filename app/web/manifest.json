@@ -1,11 +1,11 @@
 {
-    "name": "ramas",
-    "short_name": "ramas",
+    "name": "Ramas",
+    "short_name": "Ramas",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#5717D4",
+    "theme_color": "#5717D4",
+    "description": "Prueba tu plan antes de usar tu plata.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
@@ -31,5 +31,6 @@
             "type": "image/png",
             "purpose": "maskable"
         }
-    ]
+    ],
+    "lang": "es"
 }

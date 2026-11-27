@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme/theme.dart';
+import '../../core/theme/tokens.dart';
+import '../components/brand.dart';
+import '../components/ramas_button.dart';
+import '../components/ramas_scaffold.dart';
+
+const _examples = [
+  'Guardar el 30 % de lo que cobro en dólares',
+  'Poner a rendir lo que no use en 7 días',
+  'Pasar a pesos si el dólar baja de 1.250',
+  r'Guardar $50 cada vez que me paguen',
+];
+const _max = 280;
+
+class PlanNuevoScreen extends StatefulWidget {
+  const PlanNuevoScreen({super.key});
+  @override
+  State<PlanNuevoScreen> createState() => _State();
+}
+
+class _State extends State<PlanNuevoScreen> {
+  final _c = TextEditingController();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RamasScaffold(
+    back: true,
+    header: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        const Pill('Paso 1 de 2 · Tu plan'),
+        Text('¿Cómo quieres cuidar tu plata?', style: h3()),
+        Text(
+          'Escríbelo con tus palabras. Después te mostramos qué habría pasado.',
+          style: sans(13.5, color: RamasColors.onViolet),
+        ),
+      ],
+    ),
+    body: ListenableBuilder(
+      listenable: _c,
+      builder: (context, _) => ListView(
+        children: [
+          TextField(
+            controller: _c,
+            maxLines: 4,
+            maxLength: _max,
+            buildCounter:
+                (_, {required currentLength, required isFocused, maxLength}) =>
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '$currentLength / $maxLength',
+                        style: monoLabel(),
+                      ),
+                    ),
+            style: sans(16),
+            decoration: InputDecoration(
+              hintText: 'Ej.: guardar el 30 % de lo que cobro en dólares',
+              hintStyle: sans(16, color: RamasColors.inkSoft),
+              filled: true,
+              fillColor: RamasColors.card,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(RamasRadius.s),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('O ELIGE UN EJEMPLO', style: monoLabel()),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in _examples)
+                ActionChip(
+                  label: Text(e),
+                  onPressed: () => _c.text = e,
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  backgroundColor: RamasColors.card,
+                  labelStyle: sans(12.5, w: FontWeight.w600),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          RamasButton(
+            'Probar mi plan',
+            onPressed: _c.text.trim().isEmpty
+                ? null
+                : () => context.push('/plan/resultado', extra: _c.text.trim()),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _c.text.trim().isEmpty
+                ? 'Escribe o elige un plan para continuar.'
+                : 'No se mueve plata: solo lo probamos.',
+            textAlign: TextAlign.center,
+            style: sans(12.5, color: RamasColors.inkSoft),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    ),
+  );
+}

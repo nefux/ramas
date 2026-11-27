@@ -2,9 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/money.dart';
+import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/models.dart';
 import '../../state/providers.dart';
-import '../components/money_text.dart';
+import '../components/agent_summary.dart';
+import '../components/brand.dart';
+import '../components/charts.dart';
+import '../components/how_it_works.dart';
+import '../components/motion.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
@@ -15,48 +22,80 @@ class InicioScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final acc = ref.watch(accountProvider);
-    final pending = ref.watch(proposalsProvider).value?.length ?? 0;
-    final t = Theme.of(context).textTheme;
+    final pending = ref.watch(proposalsProvider).value ?? const <Proposal>[];
+    final history = ref.watch(historyProvider).value ?? const [];
     return RamasScaffold(
-      header: acc.when(
-        data: (a) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Tu plata',
-              style: t.labelLarge?.copyWith(color: RamasColors.cream),
-            ),
-            MoneyText(
-              a.total,
-              style: t.displaySmall?.copyWith(
-                color: RamasColors.lime,
-                fontWeight: FontWeight.w800,
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Row(
+            children: [
+              const RamasLogo(size: 28),
+              const Spacer(),
+              const Pill('Demo'),
+              IconButton(
+                tooltip: 'Cómo funciona',
+                color: RamasColors.cream,
+                onPressed: () => showHowItWorks(context),
+                icon: const Icon(Icons.help_outline_rounded),
               ),
-            ),
-          ],
-        ),
-        loading: () => const SizedBox(height: 60),
-        error: (_, _) => const SizedBox(height: 60),
+            ],
+          ),
+          Text('TU PLATA', style: monoLabel(color: RamasColors.onViolet)),
+          SizedBox(
+            height: 60,
+            child: acc.hasValue
+                ? CountUp(acc.requireValue.total, style: big())
+                : null,
+          ),
+          Text(
+            'entre pesos, dólares y rendimiento',
+            style: sans(13.5, color: RamasColors.onViolet),
+          ),
+        ],
       ),
       body: acc.ui(
         (a) => ListView(
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
-            _Row('Pesos', a.pesos),
-            _Row('Dólares', a.dolares),
-            _Row('Rendimiento', a.rendimiento, color: RamasColors.green),
-            const SizedBox(height: 24),
-            RamasButton(
-              'Probar un plan',
-              onPressed: () => context.push('/plan/nuevo'),
+            // Lo urgente primero: si el agente espera tu OK, se ve antes que nada.
+            AnimatedSize(
+              duration: motion(context, 250),
+              child: pending.isEmpty
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: _PendingCard(pending.first, pending.length),
+                    ),
             ),
-            if (pending > 0) ...[
-              const SizedBox(height: 8),
-              RamasButton(
-                'Ver pendientes ($pending)',
-                kind: RamasButtonKind.soft,
-                onPressed: () => context.go('/aprobar'),
+            FadeSlideIn(
+              i: 1,
+              child: MoneyDonut([
+                ('Pesos', a.pesos, RamasColors.ochre),
+                ('Dólares', a.dolares, RamasColors.violet),
+                ('Rendimiento', a.rendimiento, RamasColors.green),
+              ]),
+            ),
+            const SizedBox(height: 20),
+            FadeSlideIn(
+              i: 4,
+              child: RamasButton(
+                'Probar un plan nuevo',
+                onPressed: () => context.push('/plan/nuevo'),
               ),
-            ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Lo probamos con tus últimos 6 meses. No se mueve plata.',
+              textAlign: TextAlign.center,
+              style: sans(12.5, color: RamasColors.inkSoft),
+            ),
+            const SizedBox(height: 20),
+            FadeSlideIn(
+              i: 5,
+              child: AgentSummary(history: history, pending: pending.length),
+            ),
           ],
         ),
         retry: () => ref.invalidate(accountProvider),
@@ -65,23 +104,61 @@ class InicioScreen extends ConsumerWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.color});
-  final String label;
-  final num value;
-  final Color? color;
+/// Aviso ámbar tocable: "Tu agente espera tu OK".
+class _PendingCard extends StatelessWidget {
+  const _PendingCard(this.p, this.count);
+  final Proposal p;
+  final int count;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label),
-        MoneyText(
-          value,
-          style: TextStyle(fontWeight: FontWeight.w700, color: color),
+  Widget build(BuildContext context) => Material(
+    color: RamasColors.amberSoft,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(22),
+      side: const BorderSide(color: RamasColors.amber, width: 1.5),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => context.go('/aprobar'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          spacing: 12,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: RamasColors.amber,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.notifications_active_rounded,
+                color: RamasColors.ink,
+                size: 20,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    count > 1
+                        ? 'Tu agente espera tu OK ($count)'
+                        : 'Tu agente espera tu OK',
+                    style: sans(15, w: FontWeight.w700, ls: -.02),
+                  ),
+                  Text(
+                    'Guardar ${money(p.saved)} en dólares · Revisar',
+                    style: sans(13, color: const Color(0xFF8A5A00)),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: RamasColors.ink),
+          ],
         ),
-      ],
+      ),
     ),
   );
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 
-enum RamasButtonKind { primary, soft, onViolet }
+enum RamasButtonKind { primary, soft, onViolet, outline }
 
 class RamasButton extends StatelessWidget {
   const RamasButton(
@@ -20,7 +21,8 @@ class RamasButton extends StatelessWidget {
     final (bg, fg) = switch (kind) {
       RamasButtonKind.primary => (RamasColors.violet, Colors.white),
       RamasButtonKind.soft => (RamasColors.softCream, RamasColors.ink),
-      RamasButtonKind.onViolet => (RamasColors.cream, RamasColors.violet),
+      RamasButtonKind.onViolet => (RamasColors.cream, RamasColors.ink),
+      RamasButtonKind.outline => (Colors.transparent, RamasColors.cream),
     };
     return SizedBox(
       width: double.infinity,
@@ -30,8 +32,15 @@ class RamasButton extends StatelessWidget {
           backgroundColor: bg,
           foregroundColor: fg,
           minimumSize: const Size.fromHeight(52),
-          shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          shape: StadiumBorder(
+            side: kind == RamasButtonKind.outline
+                ? BorderSide(
+                    color: RamasColors.cream.withValues(alpha: .5),
+                    width: 1.5,
+                  )
+                : BorderSide.none,
+          ),
+          textStyle: sans(16, w: FontWeight.w600),
         ),
         child: Text(label),
       ),
