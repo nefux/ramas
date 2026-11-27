@@ -73,7 +73,7 @@ class PlanLineChart extends StatelessWidget {
               leftTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
-                  reservedSize: 40,
+                  reservedSize: 52,
                   interval: 200,
                   getTitlesWidget: (v, _) => Text(dots(v), style: monoLabel()),
                 ),

@@ -6,7 +6,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/env.dart';
-import 'core/page_color.dart';
 import 'core/router.dart';
 import 'core/theme/theme.dart';
 import 'core/theme/tokens.dart';
@@ -36,9 +35,6 @@ Future<void> main() async {
     );
   }
   runApp(const ProviderScope(child: RamasApp()));
-  // Toda pantalla termina en crema (pestañas u hoja de acciones): ese es el color
-  // que Safari/Chrome muestran bajo sus barras. Antes del primer frame va el violeta del splash.
-  setPageColor('#FFFFF2');
 }
 
 class RamasApp extends StatelessWidget {

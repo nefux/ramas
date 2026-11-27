@@ -54,7 +54,6 @@ class _WelcomeState extends State<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     final logo = _iv(0, .45), deco = _iv(.2, 1);
-    final sheet = _iv(.5, 1);
     return Scaffold(
       backgroundColor: RamasColors.violet,
       body: Column(
@@ -82,7 +81,6 @@ class _WelcomeState extends State<WelcomeScreen>
                   ),
                 ),
                 SafeArea(
-                  bottom: false,
                   child: LayoutBuilder(
                     builder: (context, box) => SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(30, 30, 30, 26),
@@ -143,6 +141,43 @@ class _WelcomeState extends State<WelcomeScreen>
                                   ),
                                 ),
                               ),
+                              const SizedBox(height: 28),
+                              _in(
+                                .55,
+                                .9,
+                                RamasButton(
+                                  'Probar con cuenta de ejemplo',
+                                  kind: RamasButtonKind.onViolet,
+                                  onPressed: () => context.go('/inicio'),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              _in(
+                                .65,
+                                1,
+                                RamasButton(
+                                  'Cómo funciona',
+                                  kind: RamasButtonKind.outline,
+                                  onPressed: () => showHowItWorks(context),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Center(
+                                child: TextButton(
+                                  // P1: conexión real con el MCP de belo.
+                                  onPressed: null,
+                                  child: Text(
+                                    'Conectar mi belo · pronto',
+                                    style: sans(
+                                      14,
+                                      w: FontWeight.w600,
+                                      color: RamasColors.onViolet.withValues(
+                                        alpha: .7,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -151,56 +186,6 @@ class _WelcomeState extends State<WelcomeScreen>
                   ),
                 ),
               ],
-            ),
-          ),
-          // Abajo crema: las acciones (como el resto de la app).
-          SlideTransition(
-            position: Tween(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(sheet),
-            child: Container(
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                color: RamasColors.cream,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(RamasRadius.m),
-                ),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                22,
-                22,
-                22,
-                16 + MediaQuery.paddingOf(context).bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RamasButton(
-                    'Probar con cuenta de ejemplo',
-                    onPressed: () => context.go('/inicio'),
-                  ),
-                  const SizedBox(height: 8),
-                  RamasButton(
-                    'Cómo funciona',
-                    kind: RamasButtonKind.soft,
-                    onPressed: () => showHowItWorks(context),
-                  ),
-                  const SizedBox(height: 4),
-                  TextButton(
-                    // P1: conexión real con el MCP de belo.
-                    onPressed: null,
-                    child: Text(
-                      'Conectar mi belo · pronto',
-                      style: sans(
-                        14,
-                        w: FontWeight.w600,
-                        color: RamasColors.inkSoft,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ],

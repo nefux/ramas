@@ -59,33 +59,46 @@ class RamasScaffold extends StatelessWidget {
               ],
             ),
           ),
+          // Tarjeta crema flotando sobre el violeta: arriba, abajo (pestañas) y bajo
+          // las barras del navegador todo es violeta, sin cortes de color.
           Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                color: RamasColors.cream,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(RamasRadius.m),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                0,
+                8,
+                8 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Container(
+                width: double.infinity,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: RamasColors.cream,
+                  borderRadius: BorderRadius.circular(RamasRadius.m),
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 22, 14, 0),
+                        child: body,
+                      ),
+                    ),
+                    if (bottom != null)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: RamasColors.border),
+                          ),
+                        ),
+                        child: bottom,
+                      ),
+                  ],
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-              child: body,
             ),
           ),
-          if (bottom != null)
-            Container(
-              padding: EdgeInsets.fromLTRB(
-                22,
-                10,
-                22,
-                12 + MediaQuery.paddingOf(context).bottom,
-              ),
-              decoration: const BoxDecoration(
-                color: RamasColors.cream,
-                border: Border(top: BorderSide(color: RamasColors.border)),
-              ),
-              child: bottom,
-            ),
         ],
       ),
     ),

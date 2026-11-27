@@ -63,14 +63,26 @@ ThemeData buildTheme() {
       contentTextStyle: sans(14, w: FontWeight.w600, color: RamasColors.cream),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: RamasColors.cream,
-      indicatorColor: RamasColors.violet,
-      labelTextStyle: WidgetStatePropertyAll(sans(12, w: FontWeight.w600)),
+      backgroundColor: RamasColors.violet,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: RamasColors.cream,
+      height: 68,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => sans(
+          12,
+          w: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w600,
+          color: s.contains(WidgetState.selected)
+              ? RamasColors.cream
+              : RamasColors.onViolet.withValues(alpha: .75),
+        ),
+      ),
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
           color: s.contains(WidgetState.selected)
-              ? RamasColors.cream
-              : RamasColors.inkSoft,
+              ? RamasColors.violet
+              : RamasColors.onViolet.withValues(alpha: .75),
         ),
       ),
     ),

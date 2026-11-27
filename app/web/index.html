@@ -37,15 +37,11 @@
 
   <style>
     /* Violeta durante el splash; luego la app ajusta el color según la pantalla (lib/core/page_color.dart). */
-    /* Crema abajo desde el primer instante: Safari 26 fija el color de su barra al cargar. */
-    html{background:#FFFFF2 linear-gradient(#5717D4,#5717D4) no-repeat top/100% 60%}
-    html,body{margin:0;height:100%}
-    body{background-color:#FFFFF2}
-    /* En pantallas anchas la app se ve como teléfono sobre lavanda: el splash imita ese marco. */
+    /* Violeta: el marco de la app continúa bajo las barras del navegador. */
+    html,body{margin:0;height:100%;background:#5717D4}
     @media (min-width:600px){html,body{background:#E9E3F7 !important}}
     #splash{position:fixed;inset:0;display:grid;place-items:center;z-index:9;transition:opacity .35s ease}
-    #splash .frame{position:relative;width:100%;height:100%;display:grid;place-items:center;background:#5717D4;overflow:hidden}
-    #splash .sheet{position:absolute;left:0;right:0;bottom:0;height:22%;background:#FFFFF2;border-radius:30px 30px 0 0}
+    #splash .frame{width:100%;height:100%;display:grid;place-items:center;background:#5717D4}
     @media (min-width:600px){#splash .frame{width:400px;height:clamp(560px,calc(100vh - 32px),860px);border-radius:40px}}
     #splash.out{opacity:0;pointer-events:none}
     #splash path{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .6s cubic-bezier(.3,.7,.2,1) forwards}
@@ -59,7 +55,6 @@
 <body>
   <div id="splash" role="img" aria-label="Ramas cargando">
     <div class="frame">
-      <div class="sheet"></div>
       <svg width="96" height="96" viewBox="0 0 48 48"><path pathLength="40" d="M16 9V39" stroke="#FFFFF2" stroke-width="7" stroke-linecap="round" fill="none"/><path pathLength="40" d="M16 26C16 17 21 12 33 12" stroke="#99FF5E" stroke-width="7" stroke-linecap="round" fill="none"/></svg>
     </div>
   </div>
