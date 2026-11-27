@@ -69,12 +69,12 @@ void main() {
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/plan/nuevo');
       await t.pumpAndSettle();
-      await t.tap(find.text('Guardar \$50 cada vez que me paguen'));
+      await t.tap(find.text('Guardar US\$50 cada vez que me paguen'));
       await t.pumpAndSettle();
       await t.tap(find.text('Entender mi plan'));
       await t.pumpAndSettle();
       expect(find.text('Así lo entendimos'), findsOneWidget);
-      expect(find.text('Cada vez que cobras'), findsOneWidget);
+      expect(find.text('Cada vez que cobrás'), findsOneWidget);
       // Sube el monto arrastrando el slider y prueba el plan editado.
       await t.drag(find.byType(Slider).first, const Offset(60, 0));
       await t.pumpAndSettle();

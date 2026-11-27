@@ -12,7 +12,7 @@ const planExamples = [
   'Guardar el 30 % de lo que cobro en dólares',
   'Poner a rendir lo que no use en 7 días',
   'Pasar a pesos si el dólar baja de 1.250',
-  r'Guardar $50 cada vez que me paguen',
+  r'Guardar US$50 cada vez que me paguen',
 ];
 const _max = 280;
 
@@ -38,9 +38,9 @@ class _State extends State<PlanNuevoScreen> {
       spacing: 12,
       children: [
         const Pill('Paso 1 de 3 · Tu plan'),
-        Text('¿Cómo quieres cuidar tu plata?', style: h3()),
+        Text('¿Cómo querés cuidar tu plata?', style: h3()),
         Text(
-          'Escríbelo con tus palabras. Después te mostramos qué habría pasado.',
+          'Escribilo con tus palabras. Después te mostramos qué habría pasado.',
           style: sans(13.5, color: RamasColors.onViolet),
         ),
       ],
@@ -75,7 +75,7 @@ class _State extends State<PlanNuevoScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Text('O ELIGE UN EJEMPLO', style: monoLabel()),
+          Text('O ELEGÍ UN EJEMPLO', style: monoLabel()),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
@@ -102,7 +102,7 @@ class _State extends State<PlanNuevoScreen> {
           const SizedBox(height: 8),
           Text(
             _c.text.trim().isEmpty
-                ? 'Escribe o elige un plan para continuar.'
+                ? 'Escribí o elegí un plan para continuar.'
                 : 'Primero te mostramos cómo lo entendimos.',
             textAlign: TextAlign.center,
             style: sans(12.5, color: RamasColors.inkSoft),

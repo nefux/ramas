@@ -12,8 +12,8 @@ List<(String, String)> planRows(PlanRule r) => [
   ('Cuándo', r.when),
   ('A dónde', r.where),
   ('Límite por movimiento', money(r.limit)),
-  ('Nunca tocar', '${money(r.cushion)} en pesos'),
-  ('Quién aprueba', 'Tú, cada movimiento'),
+  ('Nunca tocar', '${ars(r.cushion)} en pesos'),
+  ('Quién aprueba', 'Vos, en cada movimiento'),
 ];
 
 /// Hoja "Activar mi plan". Devuelve true si el usuario confirma.
@@ -59,7 +59,7 @@ Future<bool> showActivationSheet(BuildContext context, PlanRule rule) async =>
                 ),
               const SizedBox(height: 8),
               Text(
-                'Tu agente nunca mueve plata sin tu OK. Puedes pausarlo cuando quieras. '
+                'Tu agente nunca mueve plata sin tu OK. Podés pausarlo cuando quieras. '
                 'Si ya tenías un plan, este lo reemplaza.',
                 style: sans(13.5, color: RamasColors.inkSoft, height: 1.45),
               ),

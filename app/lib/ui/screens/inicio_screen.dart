@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
@@ -50,7 +51,9 @@ class InicioScreen extends ConsumerWidget {
                 : null,
           ),
           Text(
-            'entre pesos, dólares y rendimiento',
+            acc.hasValue
+                ? 'todo en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
+                : '',
             style: sans(13.5, color: RamasColors.onViolet),
           ),
         ],
@@ -72,9 +75,14 @@ class InicioScreen extends ConsumerWidget {
             FadeSlideIn(
               i: 1,
               child: MoneyDonut([
-                ('Pesos', a.pesos, RamasColors.ochre),
-                ('Dólares', a.dolares, RamasColors.violet),
-                ('Rendimiento', a.rendimiento, RamasColors.green),
+                ('Pesos', a.pesos, RamasColors.ochre, ars(a.pesos * a.rate)),
+                ('Dólares', a.dolares, RamasColors.violet, money(a.dolares)),
+                (
+                  'Rendimiento',
+                  a.rendimiento,
+                  RamasColors.green,
+                  money(a.rendimiento),
+                ),
               ]),
             ),
             const SizedBox(height: 20),

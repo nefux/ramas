@@ -156,9 +156,9 @@ class RuleEditor extends StatelessWidget {
           label: 'Nunca tocar (en pesos)',
           value: rule.cushion.toDouble(),
           min: 0,
-          max: 500,
-          step: 50,
-          shown: money(rule.cushion),
+          max: 1000000,
+          step: 50000,
+          shown: ars(rule.cushion),
           onChanged: (v) => onChanged(rule.copyWith(cushion: v.round())),
         ),
         AnimatedSize(
@@ -191,7 +191,7 @@ class RuleEditor extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'Tú apruebas cada movimiento. Puedes cambiar esto cuando quieras.',
+          'Vos aprobás cada movimiento. Podés cambiar esto cuando quieras.',
           style: sans(12.5, color: RamasColors.inkSoft),
         ),
       ],
@@ -279,8 +279,8 @@ class _NotUnderstood extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     children: [
       const EmptyState(
-        'Por ahora entiendo planes como estos. Elige uno o escríbelo parecido '
-        '(un %, un monto en \$, "rendir" o "si el dólar baja de").',
+        'Por ahora entiendo planes como estos. Elegí uno o escribilo parecido '
+        '(un %, un monto en US\$, "rendir" o "si el dólar baja de").',
       ),
       const SizedBox(height: 8),
       for (final e in planExamples)

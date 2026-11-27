@@ -51,10 +51,10 @@ class DemoRepository implements Repository {
       amount: 0,
       status: HistoryStatus.plan,
       icon: HistoryIcon.plan,
-      why: 'Antes de activarlo viste qué habría pasado: **+\$184 en 6 meses**. Puedes pausarlo cuando quieras.',
+      why: 'Antes de activarlo viste qué habría pasado: **+US\$184 en 6 meses**. Podés pausarlo cuando quieras.',
       kv: [
-        ('Límite por movimiento', '\$500'),
-        ('Nunca tocar', '\$150 en pesos'),
+        ('Límite por movimiento', 'US\$500'),
+        ('Nunca tocar', '\$200.000 en pesos'),
       ],
       tech: 'plan v1 · regla validada',
     ),
@@ -62,41 +62,44 @@ class DemoRepository implements Repository {
       id: 'h5',
       day: '3 oct',
       time: '09:05',
-      title: 'Guardaste \$360 en dólares',
-      sub: 'De tu cobro de \$1.200',
+      title: 'Guardaste US\$360 en dólares',
+      sub: 'De tu cobro de US\$1.200',
       amount: 360,
       status: HistoryStatus.done,
       icon: HistoryIcon.guardar,
       why: 'Tu plan dice: **guardar el 30 % de cada cobro**.',
-      kv: [('Aprobado por', 'Tú, 3 oct 09:05'), ('Resultado', 'Listo en belo')],
+      kv: [
+        ('Aprobado por', 'Vos, 3 oct 09:05'),
+        ('Resultado', 'Listo en belo'),
+      ],
       tech: 'exchange.fx + transaction.approve · op 3c9d1aa',
     ),
     const HistoryItem(
       id: 'h4',
       day: '15 oct',
       time: '18:42',
-      title: 'No pasaste \$200 a pesos',
+      title: 'No pasaste US\$200 a pesos',
       sub: 'El dólar bajó y tu plan lo propuso',
       amount: 200,
       status: HistoryStatus.rejected,
       icon: HistoryIcon.no,
-      why: 'Tu agente lo propuso porque **el dólar bajó de 1.250**. Tú dijiste **"Ahora no"**. No se movió plata.',
-      kv: [('Cuánto', '\$0 movidos'), ('Decidido por', 'Tú, 15 oct 18:44')],
+      why: 'Tu agente lo propuso porque **el dólar bajó de 1.250**. Vos dijiste **"Ahora no"**. No se movió plata.',
+      kv: [('Cuánto', 'US\$0 movidos'), ('Decidido por', 'Vos, 15 oct 18:44')],
       tech: 'propuesta p_52c1 · cancelada por el usuario',
     ),
     const HistoryItem(
       id: 'h3',
       day: '3 nov',
       time: '09:20',
-      title: 'Guardaste \$360 en dólares',
-      sub: 'De tu cobro de \$1.200',
+      title: 'Guardaste US\$360 en dólares',
+      sub: 'De tu cobro de US\$1.200',
       amount: 360,
       status: HistoryStatus.done,
       icon: HistoryIcon.guardar,
       why: 'Tu plan dice: **guardar el 30 % de cada cobro**.',
       kv: [
-        ('Cuánto', '\$360 a dólares'),
-        ('Aprobado por', 'Tú, 3 nov 09:20'),
+        ('Cuánto', 'US\$360 a dólares'),
+        ('Aprobado por', 'Vos, 3 nov 09:20'),
         ('Resultado', 'Listo en belo'),
       ],
       tech: 'exchange.fx + transaction.approve · op a1b2c3d',
@@ -110,10 +113,10 @@ class DemoRepository implements Repository {
       amount: 2.4,
       status: HistoryStatus.done,
       icon: HistoryIcon.rend,
-      why: 'Tu plan dice: **poner a rendir lo que no uses en 7 días**. Tus \$360 pasaron una semana sin usarse.',
+      why: 'Tu plan dice: **poner a rendir lo que no uses en 7 días**. Tus US\$360 pasaron una semana sin usarse.',
       kv: [
-        ('Cuánto', '+\$2,40 este mes'),
-        ('Aprobado por', 'Tú, 10 nov 07:58'),
+        ('Cuánto', '+US\$2,40 este mes'),
+        ('Aprobado por', 'Vos, 10 nov 07:58'),
         ('Resultado', 'Listo en belo'),
       ],
       tech: 'account.yields + transaction.approve · op 9e41b02',
@@ -127,7 +130,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<Account> account() async => _acc;
+  Future<Account> account() async => _acc.add(rate: _rate);
   @override
   Future<List<Proposal>> proposals() async => List.of(_proposals);
   @override
@@ -185,7 +188,10 @@ class DemoRepository implements Repository {
           ? HistoryIcon.rend
           : (p.dPesos > 0 ? HistoryIcon.pesos : HistoryIcon.guardar),
       p.reason,
-      kv: [('Aprobado por', 'Tú, hoy ${_now()}'), ('Cotización', dots(p.rate))],
+      kv: [
+        ('Aprobado por', 'Vos, hoy ${_now()}'),
+        ('Cotización', dots(p.rate)),
+      ],
       tech: 'propuesta ${p.id} · ejecutada (simulada)',
     );
   }
@@ -201,7 +207,7 @@ class DemoRepository implements Repository {
       HistoryStatus.rejected,
       HistoryIcon.no,
       'Dijiste **"Ahora no"**. No se movió plata.',
-      kv: [('Decidido por', 'Tú, hoy ${_now()}')],
+      kv: [('Decidido por', 'Vos, hoy ${_now()}')],
       tech: 'propuesta ${p.id} · cancelada por el usuario',
     );
   }
@@ -268,7 +274,7 @@ class DemoRepository implements Repository {
       'Tu agente propondrá movimientos según tu plan. **Nada se mueve sin tu OK.**',
       kv: [
         ('Límite por movimiento', money(rule.limit)),
-        ('Nunca tocar', '${money(rule.cushion)} en pesos'),
+        ('Nunca tocar', '${ars(rule.cushion)} en pesos'),
       ],
       tech: 'plan v${++_seq} · regla validada',
     );
@@ -304,7 +310,7 @@ class DemoRepository implements Repository {
     final r = _live;
     final title = 'Llegó tu cobro de ${money(usd)}';
     if (r == null) {
-      return '$title a pesos. ${_plan == null ? 'No tienes un plan activo' : 'Tu plan está en pausa'}: no te propuso nada.';
+      return '$title a pesos. ${_plan == null ? 'No tenés un plan activo' : 'Tu plan está en pausa'}: no te propuso nada.';
     }
     if (r.kind != RuleKind.savePct && r.kind != RuleKind.saveFixed) {
       return '$title a pesos. Tu plan no hace nada con cobros.';
@@ -323,7 +329,7 @@ class DemoRepository implements Repository {
     final saved = [
       wanted,
       r.limit,
-      _acc.pesos - r.cushion,
+      _acc.pesos - r.cushion / _rate,
     ].reduce((a, b) => a < b ? a : b).round();
     if (saved <= 0) return 0;
     _propose(
@@ -334,7 +340,12 @@ class DemoRepository implements Repository {
         doneTitle: 'Guardaste ${money(saved)} en dólares',
         rejectedTitle: 'No guardaste ${money(saved)}',
         lines: [
-          ('Queda en pesos', 'para tus gastos', usd - saved, false),
+          (
+            'Queda en pesos',
+            'unos ${ars((usd - saved) * _rate)} para tus gastos',
+            usd - saved,
+            false,
+          ),
           ('Pasar a dólares', 'lo que dice tu plan', saved, true),
         ],
         reason: 'Tu plan dice: **${r.rule}**.',
@@ -370,7 +381,12 @@ class DemoRepository implements Repository {
         doneTitle: 'Pasaste ${money(amount)} a pesos',
         rejectedTitle: 'No pasaste ${money(amount)} a pesos',
         lines: [
-          ('Pasar a pesos', 'lo que dice tu plan', amount, true),
+          (
+            'Pasar a pesos',
+            'unos ${ars(amount * _rate)} · lo que dice tu plan',
+            amount,
+            true,
+          ),
           ('Quedan en dólares', 'no se tocan', _acc.dolares - amount, false),
         ],
         reason: 'Tu plan dice: **${r.rule}**. Hoy está a ${dots(_rate)}.',
@@ -425,7 +441,7 @@ class DemoRepository implements Repository {
       _propose(
         Proposal(
           id: _id(),
-          title: 'Tienes ${money(_acc.dolares)} sin usar hace $days días',
+          title: 'Tenés ${money(_acc.dolares)} sin usar hace $days días',
           action: 'Poner a rendir ${money(amount)}',
           doneTitle: 'Pusiste a rendir ${money(amount)}',
           rejectedTitle: 'No pusiste a rendir ${money(amount)}',

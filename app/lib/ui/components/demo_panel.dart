@@ -15,7 +15,7 @@ final _events =
       (
         Icons.payments_outlined,
         'Entra mi cobro',
-        r'Te pagan $1.200',
+        r'Te pagan US$1.200',
         (r) => r.income(1200),
       ),
       (
@@ -60,12 +60,12 @@ Future<void> showDemoPanel(
           Text('MODO DEMO', style: monoLabel()),
           const SizedBox(height: 6),
           Text(
-            'Simula lo que pasa en tu cuenta',
+            'Simulá lo que pasa en tu cuenta',
             style: h3(color: RamasColors.ink, size: 24),
           ),
           const SizedBox(height: 4),
           Text(
-            'En la app real esto pasa solo. Mira cómo reacciona tu agente.',
+            'En la app real esto pasa solo. Mirá cómo reacciona tu agente.',
             style: sans(14, color: RamasColors.inkSoft, height: 1.4),
           ),
           const SizedBox(height: 14),

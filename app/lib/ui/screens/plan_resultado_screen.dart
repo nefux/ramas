@@ -117,7 +117,7 @@ class PlanResultadoScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Toca la gráfica para ver cada mes.',
+              'Tocá la gráfica para ver cada mes.',
               style: sans(13, color: RamasColors.inkSoft),
             ),
             const SizedBox(height: 12),
@@ -165,6 +165,7 @@ class PlanResultadoScreen extends ConsumerWidget {
               ),
             ),
             Text(
+              'Datos de ejemplo · cotización dólar–peso de jun a nov. '
               'El pasado no garantiza el futuro.',
               style: sans(13.5, color: RamasColors.inkSoft),
             ),

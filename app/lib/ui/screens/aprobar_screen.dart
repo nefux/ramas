@@ -53,7 +53,7 @@ class NoMoveNote extends StatelessWidget {
       ),
       Expanded(
         child: Text(
-          'Si dices "Ahora no" o no respondes en '
+          'Si decís "Ahora no" o no respondés en '
           '${p.expiresAt.difference(DateTime.now()).inHours} h, tu plata no se mueve.',
           style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
         ),
@@ -271,7 +271,7 @@ class _DemoBox extends ConsumerWidget {
         Text('MODO DEMO', style: monoLabel()),
         const SizedBox(height: 4),
         Text(
-          'Simula un cobro, un cambio del dólar o que pasen 7 días para ver cómo te pide OK tu agente.',
+          'Simulá un cobro, un cambio del dólar o que pasen 7 días para ver cómo te pide OK tu agente.',
           style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
         ),
         const SizedBox(height: 10),

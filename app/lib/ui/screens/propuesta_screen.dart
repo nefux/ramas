@@ -90,7 +90,7 @@ class _PropuestaState extends ConsumerState<PropuestaScreen> {
       body: ps.ui(
         (_) => p == null
             ? const EmptyState(
-                'Ya la aprobaste, la rechazaste o venció. Mírala en tu historial.',
+                'Ya la aprobaste, la rechazaste o venció. Mirala en tu historial.',
               )
             : ListView(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -112,10 +112,10 @@ class _PropuestaState extends ConsumerState<PropuestaScreen> {
                   ),
                   const SizedBox(height: 14),
                   for (final (k, v) in [
-                    ('Cotización usada', '1 dólar = ${money(p.rate)}'),
+                    ('Cotización usada', '1 US\$ = ${ars(p.rate)}'),
                     ('Vence en', _left(p.expiresAt)),
                     ('Si no apruebas', 'Tu plata se queda donde está'),
-                    ('Quién aprueba', 'Tú'),
+                    ('Quién aprueba', 'Vos'),
                   ])
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -140,7 +140,7 @@ class _PropuestaState extends ConsumerState<PropuestaScreen> {
                   const Divider(height: 24, color: RamasColors.border),
                   Text(
                     'exchange.fx · cotización fijada por 10 min · propuesta ${p.id}',
-                    style: monoLabel(size: 11),
+                    style: monoLabel(),
                   ),
                 ],
               ),

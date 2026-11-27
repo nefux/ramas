@@ -14,10 +14,8 @@ final _tipStyle = sans(13, color: RamasColors.cream, height: 1.45);
 
 Widget _month(List<String> m, double v) => Padding(
   padding: const EdgeInsets.only(top: 6),
-  child: Text(m[v.toInt()], style: monoLabel(size: 11)),
+  child: Text(m[v.toInt()], style: monoLabel()),
 );
-
-String _dots(num v) => money(v).replaceAll(r'$', '');
 
 /// Línea "lo que hiciste" vs "con tu plan", con tooltip al tocar.
 class PlanLineChart extends StatelessWidget {
@@ -77,8 +75,7 @@ class PlanLineChart extends StatelessWidget {
                   showTitles: true,
                   reservedSize: 40,
                   interval: 200,
-                  getTitlesWidget: (v, _) =>
-                      Text(_dots(v), style: monoLabel(size: 11)),
+                  getTitlesWidget: (v, _) => Text(dots(v), style: monoLabel()),
                 ),
               ),
               bottomTitles: AxisTitles(
@@ -120,7 +117,7 @@ class PlanLineChart extends StatelessWidget {
                             textAlign: TextAlign.left,
                             children: [
                               TextSpan(
-                                text: '● ',
+                                text: '— ',
                                 style: _tipStyle.copyWith(
                                   color: RamasColors.violetSoft,
                                 ),
@@ -131,7 +128,7 @@ class PlanLineChart extends StatelessWidget {
                                 style: _tipStyle,
                               ),
                               TextSpan(
-                                text: '● ',
+                                text: '— ',
                                 style: _tipStyle.copyWith(
                                   color: RamasColors.ochre,
                                 ),
@@ -364,7 +361,9 @@ class LegendDot extends StatelessWidget {
 /// Dona "Dónde está tu plata": crece al aparecer; tocar un tramo o la leyenda lo resalta.
 class MoneyDonut extends StatefulWidget {
   const MoneyDonut(this.parts, {super.key});
-  final List<(String, num, Color)> parts;
+
+  /// (etiqueta, valor en dólares para el %, color, monto a mostrar en su moneda).
+  final List<(String, num, Color, String)> parts;
   @override
   State<MoneyDonut> createState() => _MoneyDonutState();
 }
@@ -501,28 +500,33 @@ class _MoneyDonutState extends State<MoneyDonut> {
                                     borderRadius: BorderRadius.circular(3),
                                   ),
                                 ),
+                                // Etiqueta arriba y monto abajo: los pesos tienen muchas cifras.
                                 Expanded(
-                                  child: Text(parts[i].$1, style: sans(14.5)),
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      money(parts[i].$2),
-                                      style: sans(
-                                        14.5,
-                                        w: FontWeight.w700,
-                                        ls: -.02,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${parts[i].$1} · ${total == 0 ? 0 : (parts[i].$2 / total * 100).round()} %',
+                                        style: sans(
+                                          12.5,
+                                          color: RamasColors.inkSoft,
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      '${total == 0 ? 0 : (parts[i].$2 / total * 100).round()} %',
-                                      style: sans(
-                                        11.5,
-                                        color: RamasColors.inkSoft,
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          parts[i].$4,
+                                          style: sans(
+                                            15,
+                                            w: FontWeight.w700,
+                                            ls: -.02,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

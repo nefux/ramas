@@ -119,7 +119,7 @@ class _State extends ConsumerState<HistorialScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  'Toca un movimiento para ver por qué pasó.',
+                  'Tocá un movimiento para ver por qué pasó.',
                   style: sans(12.5, color: RamasColors.inkSoft),
                 ),
               ),
@@ -127,10 +127,7 @@ class _State extends ConsumerState<HistorialScreen> {
               if (i == 0 || shown[i].day != shown[i - 1].day)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                  child: Text(
-                    shown[i].day.toUpperCase(),
-                    style: monoLabel(size: 11),
-                  ),
+                  child: Text(shown[i].day.toUpperCase(), style: monoLabel()),
                 )
               else
                 const SizedBox(height: 8),
@@ -304,10 +301,7 @@ class _Tile extends StatelessWidget {
                               : money(h.amount),
                           style: sans(16, w: FontWeight.w800, ls: -.03),
                         ),
-                      Text(
-                        label.toUpperCase(),
-                        style: monoLabel(color: fg, size: 10),
-                      ),
+                      Text(label.toUpperCase(), style: monoLabel(color: fg)),
                     ],
                   ),
                   AnimatedRotation(
@@ -382,7 +376,7 @@ class _Tile extends StatelessWidget {
                             ],
                           ),
                         const Divider(height: 1, color: RamasColors.border),
-                        Text(h.tech, style: monoLabel(size: 11)),
+                        Text(h.tech, style: monoLabel()),
                       ],
                     ),
                   ),

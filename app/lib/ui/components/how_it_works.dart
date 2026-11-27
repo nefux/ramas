@@ -8,17 +8,17 @@ import 'ramas_button.dart';
 const _steps = [
   (
     Icons.edit_note_rounded,
-    'Escribe tu plan',
+    'Escribí tu plan',
     'Con tus palabras: "guardar el 30 % de lo que cobro en dólares".',
   ),
   (
     Icons.insights_rounded,
-    'Mira qué habría pasado',
+    'Mirá qué habría pasado',
     'Lo probamos con tus últimos 6 meses antes de usar un peso.',
   ),
   (
     Icons.verified_user_rounded,
-    'Tú apruebas cada movimiento',
+    'Vos aprobás cada movimiento',
     'Tu agente propone; nada se mueve sin tu OK.',
   ),
 ];
@@ -42,7 +42,7 @@ Future<void> showHowItWorks(BuildContext context) => showModalBottomSheet<void>(
           Text('CÓMO FUNCIONA', style: monoLabel()),
           const SizedBox(height: 6),
           Text(
-            'Tres pasos, y tú decides',
+            'Tres pasos, y vos decidís',
             style: h3(color: RamasColors.ink, size: 24),
           ),
           const SizedBox(height: 16),
@@ -85,7 +85,21 @@ Future<void> showHowItWorks(BuildContext context) => showModalBottomSheet<void>(
                 ],
               ),
             ),
-          const SizedBox(height: 4),
+          // El nombre viene de las ramas de Git; aquí se cuenta sin jerga.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: RamasColors.violetSoft,
+              borderRadius: BorderRadius.circular(RamasRadius.s),
+            ),
+            child: RichNote(
+              '**¿Por qué "ramas"?** Cada plan es una rama de tu plata: la probás aparte, '
+              'sin tocar lo que tenés. Si te convence, la activás.',
+              style: sans(14, height: 1.45),
+            ),
+          ),
+          const SizedBox(height: 14),
           RamasButton('Entendido', onPressed: () => Navigator.pop(c)),
         ],
       ),

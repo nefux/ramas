@@ -52,12 +52,12 @@ class PlanesScreen extends ConsumerWidget {
           ),
           Text(
             plan?.rule.title ??
-                (planAsync.hasValue ? 'Aún no tienes un plan' : ''),
+                (planAsync.hasValue ? 'Aún no tenés un plan' : ''),
             style: h3(size: 26),
           ),
           if (plan == null)
             Text(
-              'Escribe cómo quieres cuidar tu plata y mira qué habría pasado.',
+              'Escribí cómo querés cuidar tu plata y mirá qué habría pasado.',
               style: sans(13.5, color: RamasColors.onViolet),
             )
           else
@@ -118,7 +118,7 @@ class _PlanBody extends ConsumerWidget {
             border: Border.all(color: RamasColors.amber),
           ),
           child: Text(
-            'En pausa: tu agente no propone nada hasta que lo reanudes.',
+            'En pausa: tu agente no propone nada hasta que lo reanudés.',
             style: sans(13.5, height: 1.4),
           ),
         ),
@@ -191,7 +191,7 @@ class _NoPlan extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     children: [
       const EmptyState(
-        'Sin plan, tu agente no propone nada. Prueba uno: no se mueve plata.',
+        'Sin plan, tu agente no propone nada. Probá uno: no se mueve plata.',
       ),
       RamasButton(
         'Probar un plan',

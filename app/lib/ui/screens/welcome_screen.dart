@@ -96,7 +96,19 @@ class _WelcomeState extends State<WelcomeScreen>
                             children: [
                               FadeTransition(
                                 opacity: logo,
-                                child: const RamasLogo(size: 46),
+                                child: const Row(
+                                  children: [
+                                    RamasLogo(size: 46),
+                                    SizedBox(width: 12),
+                                    // Ramas es una función pensada para vivir dentro de belo.
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Pill('para belo'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                               const Spacer(),
                               _in(
@@ -106,7 +118,7 @@ class _WelcomeState extends State<WelcomeScreen>
                                   TextSpan(
                                     style: h3(size: 44),
                                     children: const [
-                                      TextSpan(text: 'Prueba tu plan\n'),
+                                      TextSpan(text: 'Probá tu plan\n'),
                                       TextSpan(
                                         text: 'antes de usar tu plata.',
                                         style: TextStyle(
@@ -122,8 +134,8 @@ class _WelcomeState extends State<WelcomeScreen>
                                 .45,
                                 .8,
                                 Text(
-                                  'Cuéntale a tu agente cómo cuidar tu plata. Antes de empezar, '
-                                  'mira qué habría pasado. Tú decides cada movimiento.',
+                                  'Contale a tu agente cómo cuidar tu plata. Antes de empezar, '
+                                  'mirá qué habría pasado. Vos decidís cada movimiento.',
                                   style: sans(
                                     17,
                                     color: RamasColors.cream,

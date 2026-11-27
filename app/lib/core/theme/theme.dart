@@ -27,8 +27,9 @@ TextStyle h3({Color color = RamasColors.cream, double size = 28}) =>
 TextStyle big({Color color = RamasColors.lime, double size = 60}) =>
     sans(size, w: FontWeight.w800, ls: -0.055, color: color, height: 1);
 
-/// Etiquetas en mayúsculas, Fragment Mono 11 px (usa el texto ya en mayúsculas).
-TextStyle monoLabel({Color color = RamasColors.inkSoft, double size = 11}) =>
+/// Etiquetas en mayúsculas, Fragment Mono (texto ya en mayúsculas). Mínimo 12 px:
+/// más chico no se lee bien en mayúsculas espaciadas, sobre todo para gente mayor.
+TextStyle monoLabel({Color color = RamasColors.inkSoft, double size = 12}) =>
     GoogleFonts.fragmentMono(
       fontSize: size,
       letterSpacing: size * .1,

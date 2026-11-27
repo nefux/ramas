@@ -4,19 +4,31 @@ enum HistoryStatus { waiting, done, rejected, expired, plan }
 
 enum HistoryIcon { guardar, rend, no, espera, plan, pesos }
 
+/// Saldos en dólares; [pesos] es lo que vale en dólares la plata en pesos,
+/// para poder sumar el total. En pesos reales: `pesos * rate`.
 class Account {
   const Account({
     required this.pesos,
     required this.dolares,
     required this.rendimiento,
+    this.rate = 1280,
   });
   final num pesos, dolares, rendimiento;
+
+  /// Cotización: pesos por dólar.
+  final num rate;
   num get total => pesos + dolares + rendimiento;
 
-  Account add({num pesos = 0, num dolares = 0, num rendimiento = 0}) => Account(
+  Account add({
+    num pesos = 0,
+    num dolares = 0,
+    num rendimiento = 0,
+    num? rate,
+  }) => Account(
     pesos: this.pesos + pesos,
     dolares: this.dolares + dolares,
     rendimiento: this.rendimiento + rendimiento,
+    rate: rate ?? this.rate,
   );
 }
 
@@ -29,7 +41,7 @@ class PlanRule {
     required this.kind,
     required this.value,
     this.limit = 500,
-    this.cushion = 150,
+    this.cushion = 200000,
   });
   final RuleKind kind;
   final num value;
@@ -37,7 +49,7 @@ class PlanRule {
   /// Máximo por movimiento.
   final num limit;
 
-  /// Pesos que el agente nunca toca.
+  /// Pesos (ARS) que el agente nunca toca.
   final num cushion;
 
   static const demo = PlanRule(kind: RuleKind.savePct, value: 30);
@@ -67,7 +79,7 @@ class PlanRule {
   };
 
   String get when => switch (kind) {
-    RuleKind.savePct || RuleKind.saveFixed => 'Cada vez que cobras',
+    RuleKind.savePct || RuleKind.saveFixed => 'Cada vez que cobrás',
     RuleKind.yieldIdle => 'Si pasan $value días sin usarla',
     RuleKind.convertOnRate => 'Si 1 dólar baja de ${dots(value)} pesos',
   };
@@ -86,7 +98,7 @@ class PlanRule {
       _ => 0,
     };
     if (move <= limit) return null;
-    return 'Con un cobro de \$1.200 moverías ${money(move)}, más que tu límite '
+    return 'Con un cobro de US\$1.200 moverías ${money(move)}, más que tu límite '
         'de ${money(limit)}. Tu agente propondrá como máximo ${money(limit)}.';
   }
 
@@ -162,7 +174,7 @@ class Proposal {
     kv: [
       for (final l in lines) (l.$1, money(l.$3)),
       ('Vence', 'en ${expiresAt.difference(DateTime.now()).inHours} h'),
-      ('Quién aprueba', 'Tú'),
+      ('Quién aprueba', 'Vos'),
     ],
     tech: 'cotización ${dots(rate)} · propuesta $id',
   );
