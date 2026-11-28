@@ -331,3 +331,73 @@ class TickEventResponse(BaseModel):
 
 class ResetDemoResponse(BaseModel):
     ok: bool = True
+
+
+class BeloConnectRequest(BaseModel):
+    belotag: str | None = Field(default=None, max_length=64)
+
+
+class BeloStatusResponse(BaseModel):
+    connected: bool
+    mode: str
+    belotag: str | None = None
+    has_tokens: bool
+    token_source: str
+
+
+class BeloConnectResponse(BaseModel):
+    status: str = "connected"
+    account: AccountResponse
+    profile: ProfileResponse
+
+
+class BeloDisconnectResponse(BaseModel):
+    status: str = "disconnected"
+    mode: str = "demo"
+
+
+class AgentToolTrace(BaseModel):
+    tool: str
+    ok: bool = True
+    summary: str
+
+
+class BeloSyncResponse(BaseModel):
+    account: AccountResponse
+    profile: ProfileResponse
+    proposals_created: int = 0
+    message: str
+    agent_used: bool = False
+    tools_used: list[AgentToolTrace] = Field(default_factory=list)
+
+
+class BeloOAuthStartResponse(BaseModel):
+    auth_url: str
+    state: str
+
+
+class AgentAskRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=500)
+
+
+class AgentAskResponse(BaseModel):
+    reply: str
+    agent_used: bool = False
+    tools_used: list[AgentToolTrace] = Field(default_factory=list)
+
+
+class AgentAnalyzeResponse(BaseModel):
+    decision: str
+    message: str
+    proposals_created: int = 0
+    proposal: Proposal | None = None
+    agent_used: bool = False
+    tools_used: list[AgentToolTrace] = Field(default_factory=list)
+
+
+class CronTickResponse(BaseModel):
+    ok: bool = True
+    users_checked: int = 0
+    proposals_expired: int = 0
+    proposals_created: int = 0
+    errors: int = 0
