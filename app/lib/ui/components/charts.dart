@@ -8,6 +8,7 @@ import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import 'motion.dart';
+import 'motion_extra.dart';
 
 const _noTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
 final _tipStyle = sans(13, color: RamasColors.cream, height: 1.45);
@@ -388,7 +389,10 @@ class LegendDot extends StatelessWidget {
 
 /// Dona "Dónde está tu plata": crece al aparecer; tocar un tramo o la leyenda lo resalta.
 class MoneyDonut extends StatefulWidget {
-  const MoneyDonut(this.parts, {super.key});
+  const MoneyDonut(this.parts, {super.key, this.hidden = false});
+
+  /// Montos ocultos (el ojo de Inicio): se desenfocan, el % sigue visible.
+  final bool hidden;
 
   /// (etiqueta, valor en dólares para el %, color, monto a mostrar en su moneda).
   final List<(String, num, Color, String)> parts;
@@ -544,12 +548,21 @@ class _MoneyDonutState extends State<MoneyDonut> {
                                       FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          parts[i].$4,
+                                        child: Masked(
+                                          hidden: widget.hidden,
+                                          text: parts[i].$4,
                                           style: sans(
                                             15,
                                             w: FontWeight.w700,
                                             ls: -.02,
+                                          ),
+                                          child: Text(
+                                            parts[i].$4,
+                                            style: sans(
+                                              15,
+                                              w: FontWeight.w700,
+                                              ls: -.02,
+                                            ),
                                           ),
                                         ),
                                       ),

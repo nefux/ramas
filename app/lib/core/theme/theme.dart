@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../ui/components/motion_extra.dart';
 import 'tokens.dart';
 
 /// Inter con cifras tabulares. [ls] va en em (-0.045 = titulares apretados).
@@ -50,8 +51,7 @@ ThemeData buildTheme() {
   return base.copyWith(
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        for (final p in TargetPlatform.values)
-          p: const FadeForwardsPageTransitionsBuilder(),
+        for (final p in TargetPlatform.values) p: const RamasPageTransitions(),
       },
     ),
     textTheme: GoogleFonts.interTextTheme(base.textTheme)

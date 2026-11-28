@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/templates.dart';
+import 'motion_extra.dart';
 
 /// Ícono en círculo violeta suave (inspirado en Zinli, con la paleta de Ramas).
 class RoundIcon extends StatelessWidget {
@@ -38,38 +39,43 @@ class OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(RamasRadius.s),
-        side: const BorderSide(color: RamasColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            spacing: 12,
-            children: [
-              RoundIcon(icon),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: sans(15, w: FontWeight.w700, ls: -.02)),
-                    Text(
-                      subtitle,
-                      style: sans(12.5, color: RamasColors.inkSoft),
-                    ),
-                  ],
+    child: PressScale(
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RamasRadius.s),
+          side: const BorderSide(color: RamasColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              spacing: 12,
+              children: [
+                RoundIcon(icon),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: sans(15, w: FontWeight.w700, ls: -.02),
+                      ),
+                      Text(
+                        subtitle,
+                        style: sans(12.5, color: RamasColors.inkSoft),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: RamasColors.inkSoft,
-              ),
-            ],
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: RamasColors.inkSoft,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -92,39 +98,41 @@ class QuickAction extends StatelessWidget {
   final int badge;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: RamasColors.card,
-    borderRadius: BorderRadius.circular(RamasRadius.s),
-    child: InkWell(
+  Widget build(BuildContext context) => PressScale(
+    child: Material(
+      color: RamasColors.card,
       borderRadius: BorderRadius.circular(RamasRadius.s),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          spacing: 8,
-          children: [
-            Badge(
-              isLabelVisible: badge > 0,
-              label: Text('$badge'),
-              backgroundColor: RamasColors.amber,
-              textColor: RamasColors.ink,
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: const BoxDecoration(
-                  color: RamasColors.violet,
-                  shape: BoxShape.circle,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(RamasRadius.s),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            spacing: 8,
+            children: [
+              Badge(
+                isLabelVisible: badge > 0,
+                label: Text('$badge'),
+                backgroundColor: RamasColors.amber,
+                textColor: RamasColors.ink,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: const BoxDecoration(
+                    color: RamasColors.violet,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 21, color: RamasColors.cream),
                 ),
-                child: Icon(icon, size: 21, color: RamasColors.cream),
               ),
-            ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12.5, w: FontWeight.w600),
-            ),
-          ],
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(12.5, w: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -172,48 +180,51 @@ class IdeasCarousel extends StatelessWidget {
         final t = planTemplates[i];
         return SizedBox(
           width: 230,
-          child: Material(
-            color: RamasColors.violet,
-            borderRadius: BorderRadius.circular(RamasRadius.s),
-            child: InkWell(
+          child: PressScale(
+            child: Material(
+              color: RamasColors.violet,
               borderRadius: BorderRadius.circular(RamasRadius.s),
-              onTap: () => context.push('/plan/rama', extra: (t.rule, t.name)),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t.name,
-                      style: sans(
-                        17,
-                        w: FontWeight.w800,
-                        ls: -.03,
-                        color: RamasColors.cream,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: Text(
-                        t.why,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(RamasRadius.s),
+                onTap: () =>
+                    context.push('/plan/rama', extra: (t.rule, t.name)),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.name,
                         style: sans(
-                          12.5,
-                          color: RamasColors.onViolet,
-                          height: 1.35,
+                          17,
+                          w: FontWeight.w800,
+                          ls: -.03,
+                          color: RamasColors.cream,
                         ),
                       ),
-                    ),
-                    Text(
-                      'Probala ›',
-                      style: sans(
-                        13.5,
-                        w: FontWeight.w700,
-                        color: RamasColors.lime,
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: Text(
+                          t.why,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(
+                            12.5,
+                            color: RamasColors.onViolet,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      Text(
+                        'Probala ›',
+                        style: sans(
+                          13.5,
+                          w: FontWeight.w700,
+                          color: RamasColors.lime,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

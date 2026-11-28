@@ -88,12 +88,18 @@ void main() {
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/inicio');
       await t.pumpAndSettle();
+      expect(find.text('US\$2.074'), findsOneWidget);
+      final sem = t.ensureSemantics();
       await t.tap(find.byTooltip('Ocultar montos'));
       await t.pumpAndSettle();
-      expect(find.text('US\$••••'), findsOneWidget);
+      // El real desaparece; lo desenfocado es un número falso del mismo largo.
+      expect(find.text('US\$2.074'), findsNothing);
+      expect(find.text('US\$8.888'), findsOneWidget);
+      expect(find.bySemanticsLabel('Monto oculto'), findsWidgets);
       await t.tap(find.byTooltip('Mostrar montos'));
       await t.pumpAndSettle();
-      expect(find.text('US\$••••'), findsNothing);
+      expect(find.text('US\$2.074'), findsOneWidget);
+      sem.dispose();
     });
 
     testWidgets('objetivo arma opciones y las compara', (t) async {

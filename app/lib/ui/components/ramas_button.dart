@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'motion_extra.dart';
+
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 
@@ -24,25 +26,28 @@ class RamasButton extends StatelessWidget {
       RamasButtonKind.onViolet => (RamasColors.cream, RamasColors.ink),
       RamasButtonKind.outline => (Colors.transparent, RamasColors.cream),
     };
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: bg,
-          foregroundColor: fg,
-          minimumSize: const Size.fromHeight(52),
-          shape: StadiumBorder(
-            side: kind == RamasButtonKind.outline
-                ? BorderSide(
-                    color: RamasColors.cream.withValues(alpha: .5),
-                    width: 1.5,
-                  )
-                : BorderSide.none,
+    return PressScale(
+      enabled: onPressed != null,
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: fg,
+            minimumSize: const Size.fromHeight(52),
+            shape: StadiumBorder(
+              side: kind == RamasButtonKind.outline
+                  ? BorderSide(
+                      color: RamasColors.cream.withValues(alpha: .5),
+                      width: 1.5,
+                    )
+                  : BorderSide.none,
+            ),
+            textStyle: sans(16, w: FontWeight.w600),
           ),
-          textStyle: sans(16, w: FontWeight.w600),
+          child: Text(label),
         ),
-        child: Text(label),
       ),
     );
   }

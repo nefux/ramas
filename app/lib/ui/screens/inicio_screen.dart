@@ -13,6 +13,7 @@ import '../components/charts.dart';
 import '../components/demo_panel.dart';
 import '../components/how_it_works.dart';
 import '../components/motion.dart';
+import '../components/motion_extra.dart';
 import '../components/option_row.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
@@ -26,7 +27,6 @@ class InicioScreen extends ConsumerWidget {
     final pending = ref.watch(proposalsProvider).value ?? const <Proposal>[];
     final history = ref.watch(historyProvider).value ?? const [];
     final hidden = ref.watch(hideAmountsProvider);
-    String show(String s) => hidden ? '••••' : s;
     return RamasScaffold(
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,9 +56,12 @@ class InicioScreen extends ConsumerWidget {
                 Flexible(
                   child: !acc.hasValue
                       ? const SizedBox.shrink()
-                      : hidden
-                      ? Text('US\$••••', style: big())
-                      : CountUp(acc.requireValue.total, style: big()),
+                      : Masked(
+                          hidden: hidden,
+                          text: money(acc.requireValue.total),
+                          style: big(),
+                          child: CountUp(acc.requireValue.total, style: big()),
+                        ),
                 ),
                 IconButton(
                   tooltip: hidden ? 'Mostrar montos' : 'Ocultar montos',
@@ -93,7 +96,11 @@ class InicioScreen extends ConsumerWidget {
                   ? const SizedBox(width: double.infinity)
                   : Padding(
                       padding: const EdgeInsets.only(bottom: 18),
-                      child: _PendingCard(pending.first, pending.length),
+                      child: _PendingCard(
+                        pending.first,
+                        pending.length,
+                        hidden: hidden,
+                      ),
                     ),
             ),
             // Accesos rápidos (como "Utiliza tu dinero" de Zinli).
@@ -137,25 +144,15 @@ class InicioScreen extends ConsumerWidget {
             FadeSlideIn(
               i: 2,
               child: MoneyDonut([
-                (
-                  'Pesos',
-                  a.pesos,
-                  RamasColors.ochre,
-                  show(ars(a.pesos * a.rate)),
-                ),
-                (
-                  'Dólares',
-                  a.dolares,
-                  RamasColors.violet,
-                  show(money(a.dolares)),
-                ),
+                ('Pesos', a.pesos, RamasColors.ochre, ars(a.pesos * a.rate)),
+                ('Dólares', a.dolares, RamasColors.violet, money(a.dolares)),
                 (
                   'Rendimiento',
                   a.rendimiento,
                   RamasColors.green,
-                  show(money(a.rendimiento)),
+                  money(a.rendimiento),
                 ),
-              ]),
+              ], hidden: hidden),
             ),
             const SizedBox(height: 22),
             SectionTitle(
@@ -188,9 +185,10 @@ class InicioScreen extends ConsumerWidget {
 
 /// Aviso ámbar tocable: "Tu agente espera tu OK".
 class _PendingCard extends StatelessWidget {
-  const _PendingCard(this.p, this.count);
+  const _PendingCard(this.p, this.count, {this.hidden = false});
   final Proposal p;
   final int count;
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -231,7 +229,9 @@ class _PendingCard extends StatelessWidget {
                     style: sans(15, w: FontWeight.w700, ls: -.02),
                   ),
                   Text(
-                    '${p.action} · Revisar',
+                    hidden
+                        ? 'Tenés una propuesta para revisar'
+                        : '${p.action} · Revisar',
                     style: sans(13, color: const Color(0xFF8A5A00)),
                   ),
                 ],
