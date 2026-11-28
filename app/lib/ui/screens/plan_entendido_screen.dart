@@ -321,11 +321,26 @@ class _NotUnderstood extends StatelessWidget {
 /// `/plan/rama`: una rama nueva a partir de otra (un plan pasado, el activo o una
 /// plantilla). Se edita y al probarla se compara sola con la rama de origen.
 class PlanRamaScreen extends StatefulWidget {
-  const PlanRamaScreen(this.base, {super.key, required this.from});
+  const PlanRamaScreen(
+    this.base, {
+    super.key,
+    required this.from,
+    this.pill = 'Rama nueva',
+    this.title = 'Ajustala a tu manera',
+    this.subtitle,
+    this.compareOnEdit = true,
+  });
   final PlanRule base;
 
   /// De dónde sale: "tu plan de jun–sep", "Págate primero", etc.
   final String from;
+  final String pill, title;
+
+  /// Reemplaza "Sale de: …" (p. ej., el porqué de una sugerencia).
+  final String? subtitle;
+
+  /// Si al editar se compara con la base (no tiene sentido con un valor genérico).
+  final bool compareOnEdit;
   @override
   State<PlanRamaScreen> createState() => _RamaState();
 }
@@ -340,23 +355,28 @@ class _RamaState extends State<PlanRamaScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        const Pill('Rama nueva'),
-        Text('Ajustala a tu manera', style: h3()),
+        Pill(widget.pill),
+        Text(widget.title, style: h3()),
         Text(
-          'Sale de: ${widget.from}',
-          maxLines: 2,
+          widget.subtitle ?? 'Sale de: ${widget.from}',
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
         ),
       ],
     ),
     bottom: RamasButton(
-      _rule == widget.base
-          ? 'Probar esta rama'
+      _rule == widget.base || !widget.compareOnEdit
+          ? 'Probar este plan'
           : 'Probar y comparar con la original',
       onPressed: () => context.push(
         '/plan/resultado',
-        extra: (_rule, _rule == widget.base ? <PlanRule>[] : [widget.base]),
+        extra: (
+          _rule,
+          _rule == widget.base || !widget.compareOnEdit
+              ? <PlanRule>[]
+              : [widget.base],
+        ),
       ),
     ),
     body: RuleEditor(_rule, onChanged: (r) => setState(() => _rule = r)),

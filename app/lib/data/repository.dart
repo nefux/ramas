@@ -156,8 +156,12 @@ class DemoRepository implements Repository {
   @override
   Future<List<PlanVersion>> pastPlans() async => List.of(_past.reversed);
   @override
-  Future<Profile> profile() async =>
-      const Profile(income: 1200, incomeEvery: 'una vez por mes', spend: 840);
+  Future<Profile> profile() async => Profile(
+    income: 1200,
+    incomeEvery: 'una vez por mes',
+    spend: 840,
+    rate: _rate,
+  );
 
   String _now() {
     final n = DateTime.now();

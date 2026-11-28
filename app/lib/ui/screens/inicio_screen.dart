@@ -7,14 +7,13 @@ import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
-import '../components/agent_summary.dart';
 import '../components/brand.dart';
 import '../components/charts.dart';
 import '../components/demo_panel.dart';
 import '../components/how_it_works.dart';
 import '../components/motion.dart';
 import '../components/motion_extra.dart';
-import '../components/option_row.dart';
+import 'plan_opciones_screen.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
@@ -25,7 +24,6 @@ class InicioScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final acc = ref.watch(accountProvider);
     final pending = ref.watch(proposalsProvider).value ?? const <Proposal>[];
-    final history = ref.watch(historyProvider).value ?? const [];
     final hidden = ref.watch(hideAmountsProvider);
     return RamasScaffold(
       header: Column(
@@ -103,42 +101,13 @@ class InicioScreen extends ConsumerWidget {
                       ),
                     ),
             ),
-            // Accesos rápidos (como "Utiliza tu dinero" de Zinli).
-            FadeSlideIn(
-              i: 1,
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: QuickAction(
-                      Icons.science_outlined,
-                      'Probar plan',
-                      onTap: () => context.push('/plan/nuevo'),
-                    ),
-                  ),
-                  Expanded(
-                    child: QuickAction(
-                      Icons.flag_outlined,
-                      'Mi objetivo',
-                      onTap: () => context.push('/plan/objetivo'),
-                    ),
-                  ),
-                  Expanded(
-                    child: QuickAction(
-                      Icons.call_split_rounded,
-                      'Mis ramas',
-                      onTap: () => context.go('/planes'),
-                    ),
-                  ),
-                  Expanded(
-                    child: QuickAction(
-                      Icons.history_rounded,
-                      'Historial',
-                      onTap: () => context.go('/historial'),
-                    ),
-                  ),
-                ],
-              ),
+            Text('ARMÁ TU PLAN', style: monoLabel()),
+            const SizedBox(height: 8),
+            const FadeSlideIn(i: 1, child: PlanChoices()),
+            const SizedBox(height: 6),
+            Text(
+              'Se prueban con tus últimos 6 meses. No se mueve plata.',
+              style: sans(12.5, color: RamasColors.inkSoft),
             ),
             const SizedBox(height: 18),
             FadeSlideIn(
@@ -153,27 +122,6 @@ class InicioScreen extends ConsumerWidget {
                   money(a.rendimiento),
                 ),
               ], hidden: hidden),
-            ),
-            const SizedBox(height: 22),
-            SectionTitle(
-              'Ideas para empezar',
-              action: 'Ver todas',
-              onAction: () => context.go('/planes'),
-            ),
-            const FadeSlideIn(i: 3, child: IdeasCarousel()),
-            const SizedBox(height: 6),
-            Text(
-              'Se prueban con tus últimos 6 meses. No se mueve plata.',
-              style: sans(12.5, color: RamasColors.inkSoft),
-            ),
-            const SizedBox(height: 22),
-            FadeSlideIn(
-              i: 5,
-              child: AgentSummary(
-                history: history,
-                pending: pending.length,
-                hidden: hidden,
-              ),
             ),
           ],
         ),

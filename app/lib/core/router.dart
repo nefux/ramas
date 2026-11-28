@@ -7,6 +7,7 @@ import '../ui/screens/inicio_screen.dart';
 import '../ui/screens/plan_entendido_screen.dart';
 import '../ui/screens/plan_nuevo_screen.dart';
 import '../ui/screens/plan_objetivo_screen.dart';
+import '../ui/screens/plan_opciones_screen.dart';
 import '../ui/screens/plan_resultado_screen.dart';
 import '../ui/screens/planes_screen.dart';
 import '../ui/screens/propuesta_screen.dart';
@@ -39,9 +40,33 @@ final router = GoRouter(
     GoRoute(
       path: '/plan/rama',
       builder: (_, s) => switch (s.extra) {
+        (final PlanRule r, final String why, 'sugerido') => PlanRamaScreen(
+          r,
+          from: 'sugerido',
+          pill: 'Sugerido para vos',
+          title: 'Estos son los números',
+          subtitle: why,
+        ),
+        (final PlanRule r, final String what, 'personalizado') =>
+          PlanRamaScreen(
+            r,
+            from: 'personalizado',
+            pill: 'Personalizá tu plan',
+            title: 'Poné tus números',
+            subtitle: what,
+            compareOnEdit: false,
+          ),
         (final PlanRule r, final String from) => PlanRamaScreen(r, from: from),
         _ => const PlanRamaScreen(PlanRule.demo, from: 'tu plan'),
       },
+    ),
+    GoRoute(
+      path: '/plan/sugeridos',
+      builder: (_, _) => const PlanSugeridosScreen(),
+    ),
+    GoRoute(
+      path: '/plan/personalizar',
+      builder: (_, _) => const PlanPersonalizarScreen(),
     ),
     GoRoute(
       path: '/plan/objetivo',

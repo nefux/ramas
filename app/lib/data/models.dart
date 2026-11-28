@@ -158,7 +158,11 @@ class Profile {
     required this.income,
     required this.incomeEvery,
     required this.spend,
+    this.rate = 1280,
   });
+
+  /// Cotización de hoy (pesos por dólar).
+  final num rate;
 
   /// Cobro promedio (US$) y cada cuánto llega.
   final num income;

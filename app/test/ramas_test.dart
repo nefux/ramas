@@ -5,6 +5,7 @@ import 'package:ramas/core/router.dart';
 import 'package:ramas/data/models.dart';
 import 'package:ramas/data/plan_parser.dart';
 import 'package:ramas/data/repository.dart';
+import 'package:ramas/data/suggestions.dart';
 import 'package:ramas/main.dart';
 import 'package:ramas/ui/screens/plan_objetivo_screen.dart';
 
@@ -50,6 +51,14 @@ void main() {
     expect(noWarning, isNull);
     final (_, warning) = goalOptions('Algo grande', 10000, 6, p);
     expect(warning, isNotNull);
+  });
+
+  test('sugerencias con números calculados del perfil', () {
+    const p = Profile(income: 1200, incomeEvery: 'una vez por mes', spend: 840);
+    final s = suggestedPlans(p);
+    expect(s.first.rule, const PlanRule(kind: RuleKind.savePct, value: 25));
+    expect(s[1].rule.goal, 2500); // 3 meses de gastos, redondeado
+    expect(s[2].rule.value, 180); // la mitad de lo que sobra
   });
 
   group('pantallas', () {
@@ -100,6 +109,43 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('US\$2.074'), findsOneWidget);
       sem.dispose();
+    });
+
+    testWidgets('planes sugeridos: nosotros ponemos los números', (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/inicio');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Planes sugeridos'));
+      await t.pumpAndSettle();
+      expect(find.text('Te sugerimos los números'), findsOneWidget);
+      await t.tap(find.text('Guardar el 25 % de lo que cobro en dólares'));
+      await t.pumpAndSettle();
+      expect(find.text('Estos son los números'), findsOneWidget);
+      await t.tap(find.text('Probar este plan'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('RESULTADO'), findsOneWidget);
+    });
+
+    testWidgets('personalizá: elegís el tipo y ponés tus números', (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/inicio');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Personalizá tu plan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Comprar dólares todos los meses'));
+      await t.pumpAndSettle();
+      expect(find.text('Poné tus números'), findsOneWidget);
+      await t.drag(find.byType(Slider).first, const Offset(60, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Probar este plan'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('RESULTADO'), findsOneWidget);
+      expect(
+        find.text('RAMAS LADO A LADO'),
+        findsNothing,
+      ); // no se compara con un valor genérico
     });
 
     testWidgets('objetivo arma opciones y las compara', (t) async {
