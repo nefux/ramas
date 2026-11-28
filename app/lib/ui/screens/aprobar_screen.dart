@@ -13,6 +13,8 @@ import '../components/brand.dart';
 import '../components/desk.dart';
 import '../components/demo_panel.dart';
 import '../components/money_text.dart';
+import '../components/onboarding.dart';
+import '../../state/seen.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
@@ -28,6 +30,7 @@ Future<bool> decideProposal(
   bool ok,
 ) {
   HapticFeedback.mediumImpact();
+  final seen = ref.read(seenProvider.notifier);
   return act<void>(
     context,
     ref,
@@ -35,7 +38,10 @@ Future<bool> decideProposal(
     done: (_) => ok
         ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
         : 'No se movió plata. Queda anotado en tu historial.',
-  );
+  ).then((done) {
+    if (done && ok) seen.mark(Seen.stepAprobar); // primeros pasos
+    return done;
+  });
 }
 
 /// "Si dices Ahora no o no respondes en X h, tu plata no se mueve."
@@ -267,6 +273,11 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
                             key: ValueKey(p.id),
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              const TipCard(
+                                Seen.tipAprobar,
+                                '**Revisá qué se mueve y por qué.** Aprobar lo hace en belo; '
+                                '**Ahora no** lo descarta. Si no respondés a tiempo, vence y tu plata queda igual.',
+                              ),
                               ProposalLines(p),
                               const SizedBox(height: 14),
                               RichNote(

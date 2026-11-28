@@ -5,9 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../state/auth.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
-import '../components/how_it_works.dart';
+import '../components/onboarding.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
 import '../components/states.dart';
@@ -61,6 +62,20 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
     curve: Interval(a, b, curve: Curves.easeOutCubic),
   );
 
+  Widget _link(String text, VoidCallback? onTap) => TextButton(
+    onPressed: onTap,
+    child: Text(
+      text,
+      style: sans(
+        14,
+        w: FontWeight.w600,
+        color: onTap == null
+            ? RamasColors.onViolet.withValues(alpha: .6)
+            : RamasColors.cream,
+      ),
+    ),
+  );
+
   Widget _in(double a, double b, Widget child) {
     final t = _iv(a, b);
     return FadeTransition(
@@ -79,6 +94,7 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
   Widget build(BuildContext context) {
     final logo = _iv(0, .45), deco = _iv(.2, 1);
     final wide = !context.windowSize.isCompact;
+    final user = ref.watch(sessionProvider).value;
     final decoSize = wide ? 620.0 : 320.0;
     return Scaffold(
       backgroundColor: RamasColors.violet,
@@ -88,9 +104,12 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
           Expanded(
             child: Stack(
               children: [
+                // En teléfono, arriba a la derecha: abajo quedaba detrás de
+                // los botones y ensuciaba el texto.
                 Positioned(
-                  right: wide ? -decoSize * .12 : -50,
-                  bottom: wide ? -decoSize * .2 : -90,
+                  right: wide ? -decoSize * .12 : -120,
+                  top: wide ? null : 70,
+                  bottom: wide ? -decoSize * .2 : null,
                   child: Opacity(
                     opacity: .16,
                     child: AnimatedBuilder(
@@ -174,41 +193,75 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
                                 ),
                               ),
                               const SizedBox(height: 28),
+                              // Con sesión: seguir. Sin sesión: crear cuenta o
+                              // entrar; probar sin cuenta queda como atajo.
                               _in(
                                 .55,
                                 .9,
-                                RamasButton(
-                                  'Probar con cuenta de ejemplo',
-                                  kind: RamasButtonKind.onViolet,
-                                  loading: _connecting,
-                                  onPressed: _start,
-                                ),
+                                user != null
+                                    ? RamasButton(
+                                        'Seguir como ${user.handle}',
+                                        kind: RamasButtonKind.onViolet,
+                                        loading: _connecting,
+                                        onPressed: _start,
+                                      )
+                                    : RamasButton(
+                                        'Crear cuenta',
+                                        kind: RamasButtonKind.onViolet,
+                                        onPressed: () =>
+                                            context.push('/registro'),
+                                      ),
                               ),
                               const SizedBox(height: 10),
                               _in(
                                 .65,
                                 1,
-                                RamasButton(
-                                  'Cómo funciona',
-                                  kind: RamasButtonKind.outline,
-                                  onPressed: () => showHowItWorks(context),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Center(
-                                child: TextButton(
-                                  // P1: conexión real con el MCP de belo.
-                                  onPressed: null,
-                                  child: Text(
-                                    'Conectar mi belo · pronto',
-                                    style: sans(
-                                      14,
-                                      w: FontWeight.w600,
-                                      color: RamasColors.onViolet.withValues(
-                                        alpha: .7,
+                                user != null
+                                    ? RamasButton(
+                                        'Cómo funciona',
+                                        kind: RamasButtonKind.outline,
+                                        onPressed: () =>
+                                            showOnboarding(context, ref),
+                                      )
+                                    : RamasButton(
+                                        'Iniciar sesión',
+                                        kind: RamasButtonKind.outline,
+                                        onPressed: () => context.push('/login'),
                                       ),
-                                    ),
-                                  ),
+                              ),
+                              const SizedBox(height: 6),
+                              _in(
+                                .75,
+                                1,
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (user == null)
+                                      _connecting
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(12),
+                                              child: SizedBox.square(
+                                                dimension: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: RamasColors.cream,
+                                                    ),
+                                              ),
+                                            )
+                                          : _link(
+                                              'Probar con cuenta de ejemplo',
+                                              _start,
+                                            ),
+                                    if (user == null)
+                                      _link(
+                                        'Cómo funciona',
+                                        () => showOnboarding(context, ref),
+                                      ),
+                                    // P1: conexión real con el MCP de belo.
+                                    _link('Conectar mi belo · pronto', null),
+                                  ],
                                 ),
                               ),
                             ],

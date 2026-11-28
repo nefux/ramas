@@ -93,7 +93,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          const Pill('Armar con mi objetivo'),
+          const Pill('Paso 1 de 3 · Tu objetivo'),
           Text('¿Para qué querés juntar plata?', style: h3()),
           Text(
             'Hacemos las cuentas con tus cobros y te mostramos caminos. Vos elegís.',

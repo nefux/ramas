@@ -7,6 +7,7 @@ import 'package:ramas/data/plan_parser.dart';
 import 'package:ramas/data/repository.dart';
 import 'package:ramas/data/suggestions.dart';
 import 'package:ramas/main.dart';
+import 'package:ramas/ui/screens/plan_nuevo_screen.dart';
 import 'package:ramas/ui/screens/plan_objetivo_screen.dart';
 
 void main() {
@@ -111,12 +112,14 @@ void main() {
       sem.dispose();
     });
 
-    testWidgets('planes sugeridos: nosotros ponemos los números', (t) async {
+    testWidgets('no sé por dónde empezar: nosotros ponemos los números', (
+      t,
+    ) async {
       phone(t);
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/inicio');
       await t.pumpAndSettle();
-      await t.tap(find.text('Planes sugeridos'));
+      await t.tap(find.text('No sé por dónde empezar'));
       await t.pumpAndSettle();
       expect(find.text('Te sugerimos los números'), findsOneWidget);
       await t.tap(find.text('Guardar el 25 % de lo que cobro en dólares'));
@@ -127,12 +130,26 @@ void main() {
       expect(find.textContaining('RESULTADO'), findsOneWidget);
     });
 
-    testWidgets('personalizá: elegís el tipo y ponés tus números', (t) async {
+    testWidgets('ya sé lo que quiero: elegís el tipo y ponés tus números', (
+      t,
+    ) async {
       phone(t);
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/inicio');
       await t.pumpAndSettle();
-      await t.tap(find.text('Personalizá tu plan'));
+      await t.tap(find.text('Ya sé lo que quiero'));
+      await t.pumpAndSettle();
+      // En teléfono los tipos de plan están debajo de escribir.
+      await t.scrollUntilVisible(
+        find.text('Comprar dólares todos los meses'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(PlanNuevoScreen),
+              matching: find.byType(Scrollable),
+            )
+            .last,
+      );
       await t.pumpAndSettle();
       await t.tap(find.text('Comprar dólares todos los meses'));
       await t.pumpAndSettle();
@@ -146,6 +163,26 @@ void main() {
         find.text('RAMAS LADO A LADO'),
         findsNothing,
       ); // no se compara con un valor genérico
+    });
+
+    testWidgets('Inicio ofrece 3 caminos según lo que querés', (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      for (final (card, lands) in [
+        ('Ya sé lo que quiero', 'CONTALO CON TUS PALABRAS'),
+        ('Quiero juntar para algo', '¿Para qué querés juntar plata?'),
+        ('No sé por dónde empezar', 'Te sugerimos los números'),
+      ]) {
+        router.go('/inicio');
+        await t.pumpAndSettle();
+        await t.tap(find.text(card));
+        await t.pumpAndSettle();
+        expect(find.text(lands), findsOneWidget, reason: card);
+      }
+      // Los links viejos a "Personalizá" siguen funcionando.
+      router.go('/plan/personalizar');
+      await t.pumpAndSettle();
+      expect(find.text('O ELEGÍ UN TIPO DE PLAN'), findsOneWidget);
     });
 
     testWidgets('objetivo arma opciones y las compara', (t) async {
