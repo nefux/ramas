@@ -147,7 +147,7 @@ class BeloRamasBridge:
                 price = Decimal(quote.price)
                 if price > 0:
                     return price
-        except (BeloToolError, ValueError):
+        except (BeloToolError, RuntimeError, ValueError, KeyError, AttributeError, TypeError, ArithmeticError):
             pass
         return self.default_rate
 
