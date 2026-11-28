@@ -1,7 +1,7 @@
 # Contrato de API · Ramas (Flutter ↔ FastAPI)
 
 > **Base URL:** `/api` (mismo dominio en Vercel; en local `http://localhost:8000/api`)  
-> **Auth:** `Authorization: Bearer <supabase_jwt>` en todos los endpoints salvo `GET /api/health`.  
+> **Auth:** `Authorization: Bearer <supabase_jwt>` en todos los endpoints salvo `GET /api/health` y `GET /api/auth/username-available`.  
 > **Formato:** `Content-Type: application/json; charset=utf-8` · Fechas en **ISO-8601 UTC** (`"2026-11-28T03:00:00Z"`) · Claves JSON en **`snake_case`**.  
 > **Regla de oro:** Flutter **nunca recalcula dinero ni historial**; solo renderiza lo que devuelve el backend.
 
@@ -76,10 +76,37 @@
 
 ---
 
-### 3.1 Pantalla `/` (`WelcomeScreen`)
-1. El usuario toca **"Probar con cuenta de ejemplo"**.
+### 3.1 Pantalla `/` (`WelcomeScreen`) y Autenticación
+
+#### A) Modo demo ("Probar sin cuenta")
+1. El usuario toca **"Probar con cuenta de ejemplo"** / **"Probar sin cuenta"**.
 2. Flutter ejecuta `supabase.auth.signInAnonymously()` y obtiene el JWT.
 3. Navega a `/inicio`, que dispara `GET /api/account`. Si es un `user_id` nuevo, el backend crea automáticamente su perfil `demo`, los saldos iniciales de ejemplo (`$788` en pesos eq, `$871` en dólares, `$415` en rendimiento), el plan demo activo, el historial inicial y 1 propuesta pendiente para que la demo arranque lista.
+
+#### B) Registro y Login (Supabase Auth nativo)
+- **Disponibilidad de `username` (en tiempo real):** `GET /api/auth/username-available?username=juan_perez` *(sin JWT)*
+  - Normaliza a minúsculas y valida el formato `^[a-z0-9_]{3,20}$`.
+  - **Response `200 OK`:**
+```json
+{
+  "username": "juan_perez",
+  "available": true,
+  "reason": null
+}
+```
+  *(Si es inválido o ya existe, devuelve `"available": false` y un `"reason"` listo para mostrar en pantalla.)*
+- **Registro desde Flutter:**
+  ```dart
+  await supabase.auth.signUp(
+    email: email,
+    password: password, // mín. 8 caracteres
+    data: {'username': username.trim().toLowerCase()},
+  );
+  ```
+  - La confirmación de email está desactivada (`enable_confirmations = false`): Supabase devuelve sesión activa de inmediato.
+  - Un trigger atómico en PostgreSQL (`handle_new_registered_user`) crea la fila en `public.accounts` con saldos limpios en **`$0`**, `mode: "live"`, `username` único y sin plan/propuestas/historial. Si el `username` falta, no cumple el formato o ya existe, el `signUp` falla y revierte el alta automáticamente.
+- **Login desde Flutter:** `supabase.auth.signInWithPassword(email: email, password: password)` (solo email + password).
+- **Cerrar sesión:** `supabase.auth.signOut()`.
 
 ---
 
@@ -96,9 +123,11 @@
   "rendimiento": 415,
   "rate": 1280,
   "mode": "demo",
-  "belotag": null
+  "belotag": null,
+  "username": null
 }
 ```
+  *(Para cuentas registradas, `mode` es `"live"`, `username` trae el handle registrado y los saldos iniciales arrancan en `0`.)*
 
 #### B) Aviso amarillo "Tu agente espera tu OK": `GET /api/proposals?status=pending`
 - **Request:** sin body.
@@ -433,6 +462,7 @@
 ---
 
 ### 3.9 Hoja flotante Simulador (`DemoPanel`)
+> **Solo modo demo:** estos 4 endpoints devuelven **`403 Forbidden`** (`{ "detail": "Solo disponible en modo demo." }`) para cuentas registradas (`mode: "live"`).
 
 #### 1) Entra un cobro: `POST /api/events/income`
 - **Request:** `{ "amount_usd": 1200 }`
