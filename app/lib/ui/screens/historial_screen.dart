@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
@@ -235,7 +236,9 @@ class _State extends ConsumerState<HistorialScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    'Tocá un movimiento para ver por qué pasó.',
+                    context.usesMouse
+                        ? 'Hacé clic en un movimiento para ver por qué pasó.'
+                        : 'Tocá un movimiento para ver por qué pasó.',
                     style: sans(12.5, color: RamasColors.inkSoft),
                   ),
                 ),
@@ -416,7 +419,10 @@ class _Tile extends StatelessWidget {
                     children: [
                       if (h.amount != 0)
                         Text(
-                          h.status == HistoryStatus.done
+                          // Solo el rendimiento es plata nueva (+). Guardar o
+                          // pasar a pesos es mover tu plata: sin signo.
+                          h.status == HistoryStatus.done &&
+                                  h.icon == HistoryIcon.rend
                               ? money(h.amount, signed: true)
                               : money(h.amount),
                           style: sans(16, w: FontWeight.w800, ls: -.03),

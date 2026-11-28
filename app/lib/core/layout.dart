@@ -51,6 +51,9 @@ const maxWideWidth = 1320.0;
 
 extension WindowSizeX on BuildContext {
   WindowSize get windowSize => WindowSize.of(MediaQuery.sizeOf(this).width);
+
+  /// Escritorio: se usa mouse, así que los textos dicen "hacé clic", no "tocá".
+  bool get usesMouse => windowSize.isTwoPane;
 }
 
 /// Mide el ancho que le dan (no el de la pantalla) y elige la clase de tamaño.

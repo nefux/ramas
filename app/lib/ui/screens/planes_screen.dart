@@ -13,7 +13,9 @@ import '../components/brand.dart';
 import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/motion.dart';
+import '../components/onboarding.dart';
 import '../components/option_row.dart';
+import '../../state/seen.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 import 'plan_opciones_screen.dart';
@@ -83,7 +85,7 @@ class PlanesScreen extends ConsumerWidget {
                 for (final v in past)
                   DeskStep(
                     v.rule.title,
-                    sub: '${v.since} – ${v.until} · tocá para comparar',
+                    sub: '${v.since} – ${v.until} · clic para comparar',
                     done: true,
                     onTap: () => context.push(
                       '/plan/resultado',
@@ -219,6 +221,12 @@ class _PlanBodyState extends ConsumerState<_PlanBody> {
           primaryFlex: 1,
           secondaryFlex: 1,
           primary: [
+            const TipCard(
+              Seen.tipRamas,
+              '**¿Qué es una rama?** Una variante de tu plan: cambiás un número, '
+              'la probás aparte y la comparás con la original antes de activarla.',
+              icon: Icons.call_split_rounded,
+            ),
             if (plan.paused)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
@@ -278,7 +286,7 @@ class _PlanBodyState extends ConsumerState<_PlanBody> {
             OptionRow(
               Icons.add_rounded,
               'Crear otro plan',
-              'Sugerido por nosotros o personalizado por vos',
+              'Con tus palabras, con un objetivo o con sugerencias',
               onTap: () => showPlanChooser(context),
             ),
             OptionRow(

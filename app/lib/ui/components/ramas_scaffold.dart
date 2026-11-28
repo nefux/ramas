@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme/tokens.dart';
+import 'brand.dart';
 
 /// Alto de la cabecera más alta (Inicio: logo, etiqueta, cifra grande y texto).
 const headerMinHeight = 176.0;
@@ -20,6 +21,7 @@ class RamasScaffold extends StatelessWidget {
     this.bottom,
     this.wide = false,
     this.aside,
+    this.brand = true,
   });
   final Widget header;
   final Widget body;
@@ -34,6 +36,35 @@ class RamasScaffold extends StatelessWidget {
   /// aprovechar el alto (lista de pendientes, línea de tiempo, filtros…).
   /// En teléfono y tablet no se muestra: ese contenido ya está en [body].
   final Widget? aside;
+
+  /// Muestra el logo arriba (la marca no se pierde al navegar). Inicio lo
+  /// apaga porque ya lo tiene en su cabecera; con riel, el riel lo muestra.
+  final bool brand;
+
+  /// Logo visible: siempre en pantallas con "volver" (fuera de las pestañas,
+  /// sin riel); en las pestañas, solo si no hay riel que ya lo muestre.
+  bool _showLogo(BuildContext context) =>
+      brand && (back || !context.windowSize.hasRail);
+
+  /// Fila de arriba: volver a la izquierda y el logo a la derecha.
+  Widget _topRow(BuildContext context, EdgeInsets padding) {
+    final logo = _showLogo(context);
+    if (!back && !logo) return const SizedBox.shrink();
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          if (back) _backButton(context),
+          const Spacer(),
+          if (logo)
+            Semantics(
+              label: 'Ramas',
+              child: const ExcludeSemantics(child: RamasLogo(size: 24)),
+            ),
+        ],
+      ),
+    );
+  }
 
   static const _r = Radius.circular(RamasRadius.m);
 
@@ -69,20 +100,18 @@ class RamasScaffold extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          if (back)
-            Padding(
-              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _backButton(context),
-              ),
-            ),
+          _topRow(context, EdgeInsets.fromLTRB(side, 8, side, 4)),
           Expanded(
             child: NestedScrollView(
               headerSliverBuilder: (context, _) => [
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(side, back ? 6 : 24, side, 26),
+                    padding: EdgeInsets.fromLTRB(
+                      side,
+                      back || _showLogo(context) ? 6 : 24,
+                      side,
+                      26,
+                    ),
                     // Alto mínimo común: la tarjeta empieza a la misma altura en todas las pestañas.
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
@@ -162,14 +191,15 @@ class RamasScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (back)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
-                      child: _backButton(context),
-                    ),
+                  _topRow(context, const EdgeInsets.fromLTRB(28, 20, 28, 0)),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(32, back ? 16 : 36, 28, 32),
+                      padding: EdgeInsets.fromLTRB(
+                        32,
+                        back || _showLogo(context) ? 16 : 36,
+                        28,
+                        32,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
