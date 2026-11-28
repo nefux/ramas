@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from typing import Any
 
@@ -15,17 +16,17 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT = """Eres el intérprete de planes financieros de Ramas (app argentina en español).
 Tu tarea es traducir el texto libre del usuario a UNA sola regla estructurada (JSON estricto) entre estos 7 tipos exactos:
 
-1. "save_pct": Guardar un porcentaje (value: 5..80) de cada cobro en dólares. goal=0.
-2. "save_fixed": Guardar un monto fijo en USD (value: 10..500) de cada cobro. goal=0.
-3. "yield_idle": Poner a rendir lo que no use en X días (value: 1..30). goal=0.
-4. "convert_on_rate": Pasar dólares a pesos si el dólar baja de X ARS/USD (value: 1000..1500). goal=0.
-5. "buy_on_rate": Comprar dólares si el dólar baja de X ARS/USD (value: 1000..1500). goal=0.
-6. "buy_monthly": Comprar un monto fijo en USD todos los meses (value: 10..500). goal=0.
-7. "save_goal": Guardar un porcentaje (value: 5..80) de cada cobro hasta juntar una meta en USD (goal: 500..10000).
+1. "save_pct": Guardar un porcentaje (value: 5..80, múltiplo de 5) de cada cobro en dólares. goal=0.
+2. "save_fixed": Guardar un monto fijo en USD (value: 10..500, múltiplo de 10) de cada cobro. goal=0.
+3. "yield_idle": Poner a rendir lo que no use en X días (value: entero 1..30). goal=0.
+4. "convert_on_rate": Pasar dólares a pesos si el dólar baja de X ARS/USD (value: 1000..1500, múltiplo de 10). goal=0.
+5. "buy_on_rate": Comprar dólares si el dólar baja de X ARS/USD (value: 1000..1500, múltiplo de 10). goal=0.
+6. "buy_monthly": Comprar un monto fijo en USD todos los meses (value: 10..500, múltiplo de 10). goal=0.
+7. "save_goal": Guardar un porcentaje (value: 5..80, múltiplo de 5) de cada cobro hasta juntar una meta en USD (goal: 500..10000, múltiplo de 250).
 
 Campos opcionales con defaults si el usuario no los menciona:
-- "limit": máximo por movimiento en USD (100..1000, default 500)
-- "cushion": piso en pesos ARS que nunca se toca (0..1000000, default 200000)
+- "limit": máximo por movimiento en USD (100..1000, múltiplo de 50, default 500)
+- "cushion": piso en pesos ARS que nunca se toca (0..1000000, múltiplo de 50000, default 200000)
 - "goal": meta en USD (solo para save_goal, 0 en los demás)
 
 Responde SIEMPRE un objeto JSON válido con este formato:
@@ -49,25 +50,32 @@ def _clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
 
+def _snap_step(v: float, step: int, lo: float, hi: float) -> float:
+    clamped = _clamp(float(v), lo, hi)
+    snapped = math.floor(clamped / step + 0.5) * step
+    return float(int(_clamp(snapped, lo, hi)))
+
+
 def normalize_rule(rule: PlanRule) -> PlanRule:
-    """Asegura que los valores queden dentro de los rangos del contrato (§2)."""
-    limit = _clamp(rule.limit, 100, 1000)
-    cushion = _clamp(rule.cushion, 0, 1_000_000)
+    """Asegura que los valores queden dentro de los rangos y múltiplos del RuleEditor (§2.A)."""
+    limit = _snap_step(rule.limit, 50, 100, 1000)
+    cushion = _snap_step(rule.cushion, 50_000, 0, 1_000_000)
     goal = 0.0
 
     if rule.kind == RuleKind.SAVE_PCT:
-        value = _clamp(rule.value, 5, 80)
+        value = _snap_step(rule.value, 5, 5, 80)
     elif rule.kind == RuleKind.SAVE_FIXED:
-        value = _clamp(rule.value, 10, 500)
+        value = _snap_step(rule.value, 10, 10, 500)
     elif rule.kind == RuleKind.YIELD_IDLE:
-        value = _clamp(rule.value, 1, 30)
+        value = _snap_step(rule.value, 1, 1, 30)
     elif rule.kind in (RuleKind.CONVERT_ON_RATE, RuleKind.BUY_ON_RATE):
-        value = _clamp(rule.value, 1000, 1500)
+        value = _snap_step(rule.value, 10, 1000, 1500)
     elif rule.kind == RuleKind.BUY_MONTHLY:
-        value = _clamp(rule.value, 10, 500)
+        value = _snap_step(rule.value, 10, 10, 500)
     else:  # SAVE_GOAL
-        value = _clamp(rule.value, 5, 80)
-        goal = _clamp(rule.goal if rule.goal > 0 else 2000, 500, 10000)
+        value = _snap_step(rule.value, 5, 5, 80)
+        raw_goal = rule.goal if rule.goal > 0 else 2000
+        goal = _snap_step(raw_goal, 250, 500, 10000)
 
     return PlanRule(
         kind=rule.kind,

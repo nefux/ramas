@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../data/models.dart';
 import '../ui/screens/aprobar_screen.dart';
 import '../ui/screens/auth_screen.dart';
+import '../ui/screens/belo_screen.dart';
 import '../ui/screens/empezar_screen.dart';
 import '../ui/screens/historial_screen.dart';
 import '../ui/screens/inicio_screen.dart';
@@ -28,6 +29,14 @@ final router = GoRouter(
       builder: (_, _) => const AuthScreen(register: false),
     ),
     GoRoute(path: '/empezar', builder: (_, _) => const EmpezarScreen()),
+    GoRoute(
+      path: '/belo',
+      builder: (_, s) => BeloScreen(
+        from: s.uri.queryParameters['desde'],
+        estado: s.uri.queryParameters['estado'],
+        motivo: s.uri.queryParameters['motivo'],
+      ),
+    ),
     GoRoute(path: '/plan/nuevo', builder: (_, _) => const PlanNuevoScreen()),
     // Sin `extra` (link directo o recarga) se usa el ejemplo de la demo.
     GoRoute(

@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import httpx
 from fastapi import HTTPException, status
 
+from . import secrets_box
 from .config import Settings
 from .engine import (
     DEMO_RULE,
@@ -81,6 +82,7 @@ def _rule_from_plan_row(row: dict[str, Any]) -> PlanRule:
 class Store(Protocol):
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]: ...
     async def get_account(self, user_id: str) -> dict[str, Any] | None: ...
+    async def is_username_taken(self, username: str) -> bool: ...
     async def update_account(self, user_id: str, patch: dict[str, Any]) -> dict[str, Any]: ...
 
     async def get_active_plan_row(self, user_id: str) -> dict[str, Any] | None: ...
@@ -131,6 +133,13 @@ class Store(Protocol):
 
     async def reset_demo(self, user_id: str) -> None: ...
 
+    async def get_belo_connection(self, user_id: str) -> dict[str, Any] | None: ...
+    async def save_belo_connection(self, user_id: str, data: dict[str, Any]) -> None: ...
+    async def delete_belo_connection(self, user_id: str) -> None: ...
+    async def save_oauth_state(self, state: str, payload: dict[str, Any]) -> None: ...
+    async def pop_oauth_state(self, state: str) -> dict[str, Any] | None: ...
+    async def list_belo_user_ids(self) -> list[str]: ...
+
 
 class SupabaseStore:
     """Acceso liviano a Supabase PostgREST vía httpx (optimizado para Vercel Serverless)."""
@@ -143,6 +152,8 @@ class SupabaseStore:
             )
         self._rest_url = f"{settings.supabase_url.rstrip('/')}/rest/v1"
         key = settings.supabase_service_role_key
+        # Clave para cifrar los tokens de belo (ver secrets_box.py).
+        self._token_key = secrets_box.key_material(settings.belo_token_key, key)
         self._headers = {
             "apikey": key,
             "Content-Type": "application/json",
@@ -189,6 +200,14 @@ class SupabaseStore:
             params={"user_id": f"eq.{user_id}", "select": "*"},
         )
         return rows[0] if rows else None
+
+    async def is_username_taken(self, username: str) -> bool:
+        rows = await self._req(
+            "GET",
+            "accounts",
+            params={"username": f"eq.{username.lower()}", "select": "user_id", "limit": "1"},
+        )
+        return bool(rows)
 
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]:
         existing = await self.get_account(user_id)
@@ -471,6 +490,94 @@ class SupabaseStore:
             )
         await self.ensure_seeded(user_id)
 
+    async def _optional_req(
+        self,
+        method: str,
+        table: str,
+        *,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> Any:
+        headers = dict(self._headers)
+        if extra_headers:
+            headers.update(extra_headers)
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.request(
+                method,
+                f"{self._rest_url}/{table}",
+                params=params,
+                json=json_body,
+                headers=headers,
+            )
+        if resp.status_code in (404, 400):
+            return None
+        if resp.status_code >= 500:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error de base de datos ({resp.status_code}).",
+            )
+        if not resp.content:
+            return None
+        return resp.json()
+
+    async def get_belo_connection(self, user_id: str) -> dict[str, Any] | None:
+        rows = await self._optional_req(
+            "GET",
+            "belo_connections",
+            params={"user_id": f"eq.{user_id}", "select": "*"},
+        )
+        return secrets_box.decrypt_row(rows[0], self._token_key) if rows else None
+
+    async def save_belo_connection(self, user_id: str, data: dict[str, Any]) -> None:
+        payload = secrets_box.encrypt_row({"user_id": user_id, **data}, self._token_key)
+        await self._optional_req(
+            "POST",
+            "belo_connections",
+            json_body=payload,
+            extra_headers={"Prefer": "return=minimal,resolution=merge-duplicates"},
+        )
+
+    async def delete_belo_connection(self, user_id: str) -> None:
+        await self._optional_req(
+            "DELETE",
+            "belo_connections",
+            params={"user_id": f"eq.{user_id}"},
+            extra_headers={"Prefer": "return=minimal"},
+        )
+
+    async def save_oauth_state(self, state: str, payload: dict[str, Any]) -> None:
+        res = await self._optional_req(
+            "POST",
+            "belo_oauth_states",
+            json_body={"state": state, **payload},
+            extra_headers={"Prefer": "return=minimal"},
+        )
+        if res is None:
+            # Fallback en memoria si la migración 0002 aún no se aplicó
+            _FALLBACK_OAUTH_STATES[state] = dict(payload)
+
+    async def pop_oauth_state(self, state: str) -> dict[str, Any] | None:
+        rows = await self._optional_req(
+            "DELETE",
+            "belo_oauth_states",
+            params={"state": f"eq.{state}"},
+        )
+        if rows:
+            return rows[0]
+        return _FALLBACK_OAUTH_STATES.pop(state, None)
+
+    async def list_belo_user_ids(self) -> list[str]:
+        rows = await self._req(
+            "GET",
+            "accounts",
+            params={"mode": "eq.belo", "select": "user_id"},
+        )
+        return [str(r["user_id"]) for r in (rows or []) if r.get("user_id")]
+
+
+_FALLBACK_OAUTH_STATES: dict[str, dict[str, Any]] = {}
+
 
 @dataclass
 class InMemoryStore:
@@ -482,9 +589,41 @@ class InMemoryStore:
     history: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     simulations: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
 
+    belo_connections: dict[str, dict[str, Any]] = field(default_factory=dict)
+    oauth_states: dict[str, dict[str, Any]] = field(default_factory=dict)
+
     async def get_account(self, user_id: str) -> dict[str, Any] | None:
         acc = self.accounts.get(user_id)
         return dict(acc) if acc else None
+
+    async def is_username_taken(self, username: str) -> bool:
+        target = username.lower()
+        return any(
+            (acc.get("username") or "").lower() == target
+            for acc in self.accounts.values()
+        )
+
+    def create_registered_account(self, user_id: str, username: str) -> dict[str, Any]:
+        """Simula el trigger de Postgres para usuarios registrados (cuenta limpia en $0)."""
+        acc = {
+            "user_id": user_id,
+            "username": username.lower(),
+            "pesos": 0.0,
+            "dolares": 0.0,
+            "rendimiento": 0.0,
+            "rate": 1280.0,
+            "mode": "live",
+            "belotag": None,
+            "income": 0.0,
+            "income_every": "una vez por mes",
+            "spend": 0.0,
+            "goal_saved": 0.0,
+        }
+        self.accounts[user_id] = acc
+        self.plans.setdefault(user_id, [])
+        self.proposals.setdefault(user_id, [])
+        self.history.setdefault(user_id, [])
+        return dict(acc)
 
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]:
         if user_id in self.accounts:
@@ -720,6 +859,31 @@ class InMemoryStore:
         self.plans.pop(user_id, None)
         self.proposals.pop(user_id, None)
         self.history.pop(user_id, None)
+        self.belo_connections.pop(user_id, None)
         for key in [k for k in self.simulations if k[0] == user_id]:
             del self.simulations[key]
         await self.ensure_seeded(user_id)
+
+    async def get_belo_connection(self, user_id: str) -> dict[str, Any] | None:
+        conn = self.belo_connections.get(user_id)
+        return dict(conn) if conn else None
+
+    async def save_belo_connection(self, user_id: str, data: dict[str, Any]) -> None:
+        existing = self.belo_connections.setdefault(user_id, {"user_id": user_id})
+        existing.update(data)
+
+    async def delete_belo_connection(self, user_id: str) -> None:
+        self.belo_connections.pop(user_id, None)
+
+    async def save_oauth_state(self, state: str, payload: dict[str, Any]) -> None:
+        self.oauth_states[state] = dict(payload)
+
+    async def pop_oauth_state(self, state: str) -> dict[str, Any] | None:
+        return self.oauth_states.pop(state, None)
+
+    async def list_belo_user_ids(self) -> list[str]:
+        return [
+            uid
+            for uid, acc in self.accounts.items()
+            if acc.get("mode") == "belo"
+        ]

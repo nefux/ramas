@@ -269,8 +269,10 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
                                         'Cómo funciona',
                                         () => showOnboarding(context, ref),
                                       ),
-                                    // P1: conexión real con el MCP de belo.
-                                    _link('Conectar mi belo · pronto', null),
+                                    _link(
+                                      'Conectar mi belo',
+                                      () => context.push('/belo'),
+                                    ),
                                   ],
                                 ),
                               ),

@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import hmac
+import re
+from urllib.parse import urlencode
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .auth import get_current_user_id
+from .belo_service import BeloService
 from .config import Settings, get_settings
 from .engine import (
     build_buy_on_rate_proposal,
@@ -27,8 +31,19 @@ from .schemas import (
     ActivatePlanRequest,
     ActivePlan,
     ActivePlanResponse,
+    AgentAnalyzeResponse,
+    AgentAskRequest,
+    AgentAskResponse,
+    AgentToolTrace,
     ApproveProposalRequest,
     ApproveProposalResponse,
+    BeloConnectRequest,
+    BeloConnectResponse,
+    BeloDisconnectResponse,
+    BeloOAuthStartResponse,
+    BeloStatusResponse,
+    BeloSyncResponse,
+    CronTickResponse,
     HealthResponse,
     HistoryIcon,
     HistoryKV,
@@ -53,6 +68,7 @@ from .schemas import (
     SimulateResponse,
     TickEventRequest,
     TickEventResponse,
+    UsernameAvailabilityResponse,
 )
 from .simulator import compute_simulation_hash, simulate_plan
 from .store import (
@@ -69,9 +85,17 @@ def get_store(settings: Annotated[Settings, Depends(get_settings)]) -> Store:
     return SupabaseStore(settings)
 
 
+def get_belo_service(
+    settings: Annotated[Settings, Depends(get_settings)],
+    store: Annotated[Store, Depends(get_store)],
+) -> BeloService:
+    return BeloService(settings=settings, store=store)
+
+
 UserId = Annotated[str, Depends(get_current_user_id)]
 StoreDep = Annotated[Store, Depends(get_store)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+BeloDep = Annotated[BeloService, Depends(get_belo_service)]
 
 
 def _proposal_amount(proposal: Proposal) -> float:
@@ -83,6 +107,24 @@ def _proposal_amount(proposal: Proposal) -> float:
 
 def _lowercase_first(text: str) -> str:
     return f"{text[0].lower()}{text[1:]}" if text else text
+
+
+_USERNAME_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+
+
+def _app_url(request: Request, cfg: Settings) -> str:
+    """Dónde está la app web: APP_PUBLIC_URL, o BELO_PUBLIC_BASE_URL (mismo
+    dominio en Vercel), o el host del pedido."""
+    base = cfg.app_public_url or cfg.belo_public_base_url or str(request.base_url)
+    return base.rstrip("/")
+
+
+def _require_demo_mode(acc: dict[str, object]) -> None:
+    if acc.get("mode") != "demo":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo disponible en modo demo.",
+        )
 
 
 def create_app() -> FastAPI:
@@ -117,18 +159,53 @@ def create_app() -> FastAPI:
         )
 
     # ------------------------------------------------------------------
-    # 3.0 Health Check (sin JWT)
+    # 3.0 Health Check y utilidades públicas de Auth (sin JWT)
     # ------------------------------------------------------------------
     @app.get("/api/health", response_model=HealthResponse, tags=["health"])
     async def health(cfg: SettingsDep) -> HealthResponse:
         return HealthResponse(ok=True, version=cfg.app_version, mode=cfg.app_mode)
 
+    @app.get(
+        "/api/auth/username-available",
+        response_model=UsernameAvailabilityResponse,
+        tags=["auth"],
+    )
+    async def check_username_available(
+        store: StoreDep,
+        username: str = Query(..., min_length=1, max_length=64),
+    ) -> UsernameAvailabilityResponse:
+        normalized = username.strip().lower()
+        if not _USERNAME_RE.match(normalized):
+            return UsernameAvailabilityResponse(
+                username=normalized,
+                available=False,
+                reason="Usá entre 3 y 20 caracteres: letras minúsculas, números o guion bajo.",
+            )
+        if await store.is_username_taken(normalized):
+            return UsernameAvailabilityResponse(
+                username=normalized,
+                available=False,
+                reason="Ese nombre de usuario ya está en uso.",
+            )
+        return UsernameAvailabilityResponse(
+            username=normalized,
+            available=True,
+            reason=None,
+        )
+
     # ------------------------------------------------------------------
     # 3.2 Cuenta y 3.3 Perfil
     # ------------------------------------------------------------------
     @app.get("/api/account", response_model=AccountResponse, tags=["account"])
-    async def get_account(user_id: UserId, store: StoreDep) -> AccountResponse:
+    async def get_account(
+        user_id: UserId,
+        store: StoreDep,
+        cfg: SettingsDep,
+        belo: BeloDep,
+    ) -> AccountResponse:
         acc = await store.ensure_seeded(user_id)
+        if acc.get("mode") == "belo" or cfg.app_mode == "belo":
+            acc = await belo.sync_account(user_id, acc)
         return AccountResponse(
             pesos=float(acc["pesos"]),
             dolares=float(acc["dolares"]),
@@ -136,11 +213,19 @@ def create_app() -> FastAPI:
             rate=float(acc["rate"]),
             mode=acc.get("mode", "demo"),
             belotag=acc.get("belotag"),
+            username=acc.get("username"),
         )
 
     @app.get("/api/profile", response_model=ProfileResponse, tags=["account"])
-    async def get_profile(user_id: UserId, store: StoreDep) -> ProfileResponse:
+    async def get_profile(
+        user_id: UserId,
+        store: StoreDep,
+        cfg: SettingsDep,
+        belo: BeloDep,
+    ) -> ProfileResponse:
         acc = await store.ensure_seeded(user_id)
+        if acc.get("mode") == "belo" or cfg.app_mode == "belo":
+            acc = await belo.sync_profile(user_id, acc)
         return ProfileResponse(
             income=float(acc["income"]),
             income_every=str(acc["income_every"]),
@@ -347,6 +432,8 @@ def create_app() -> FastAPI:
         body: ApproveProposalRequest,
         user_id: UserId,
         store: StoreDep,
+        cfg: SettingsDep,
+        belo: BeloDep,
     ) -> ApproveProposalResponse | JSONResponse:
         acc = await store.ensure_seeded(user_id)
         row = await store.get_proposal_row(user_id, proposal_id)
@@ -415,49 +502,122 @@ def create_app() -> FastAPI:
                 content={"status": "expired", "message": msg, "detail": msg},
             )
 
-        # Verificar variación de cotización > 1 %
-        current_rate = float(acc["rate"])
-        if proposal.rate > 0 and abs(current_rate - proposal.rate) / proposal.rate > 0.01:
-            replacement = build_replacement_proposal(proposal, new_rate=current_rate, now=now)
-            await store.create_proposal(user_id, replacement, plan_id=row.get("plan_id"))
-            await store.update_proposal(
-                user_id,
-                proposal_id,
-                {
-                    "status": "cancelled",
-                    "replacement_proposal_id": replacement.id,
-                    "decided_at": now.isoformat(),
-                },
-            )
-            msg = "El precio del dólar cambió más de 1 %. Te preparé una propuesta nueva."
-            return JSONResponse(
-                status_code=status.HTTP_409_CONFLICT,
-                content={
-                    "status": "cancelled_rate_changed",
-                    "message": msg,
-                    "replacement_proposal_id": replacement.id,
-                    "detail": msg,
-                },
-            )
-
-        # Ejecutar propuesta
+        is_belo_mode = acc.get("mode") == "belo" or cfg.app_mode == "belo"
         active_plan = await store.get_active_plan_row(user_id)
-        new_pesos = round(float(acc["pesos"]) + proposal.d_pesos, 2)
-        new_dolares = round(float(acc["dolares"]) + proposal.d_dolares, 2)
-        new_rend = round(float(acc["rendimiento"]) + proposal.d_rend, 2)
         new_goal_saved = float(acc.get("goal_saved", 0))
         if active_plan and active_plan["kind"] == RuleKind.SAVE_GOAL.value and proposal.d_dolares > 0:
             new_goal_saved = round(new_goal_saved + proposal.d_dolares, 2)
 
-        updated_acc = await store.update_account(
-            user_id,
-            {
-                "pesos": new_pesos,
-                "dolares": new_dolares,
-                "rendimiento": new_rend,
-                "goal_saved": new_goal_saved,
-            },
-        )
+        if is_belo_mode:
+            exec_res = await belo.execute_proposal(user_id, proposal, acc)
+            if exec_res["status"] == "cancelled_rate_changed":
+                live_quote = exec_res.get("quote")
+                new_rate = (
+                    float(live_quote.price)
+                    if live_quote and getattr(live_quote, "price", None)
+                    else float(acc["rate"])
+                )
+                replacement = build_replacement_proposal(proposal, new_rate=new_rate, now=now)
+                await store.create_proposal(user_id, replacement, plan_id=row.get("plan_id"))
+                await store.update_proposal(
+                    user_id,
+                    proposal_id,
+                    {
+                        "status": "cancelled",
+                        "replacement_proposal_id": replacement.id,
+                        "decided_at": now.isoformat(),
+                    },
+                )
+                msg = "El precio del dólar cambió más de 1 %. Te preparé una propuesta nueva."
+                return JSONResponse(
+                    status_code=status.HTTP_409_CONFLICT,
+                    content={
+                        "status": "cancelled_rate_changed",
+                        "message": msg,
+                        "replacement_proposal_id": replacement.id,
+                        "detail": msg,
+                    },
+                )
+
+            if exec_res["status"] == "awaiting_approval":
+                msg = "Aprobá la operación en la app de belo y volvé a tocar Aprobar."
+                return JSONResponse(
+                    status_code=status.HTTP_409_CONFLICT,
+                    content={
+                        "status": "awaiting_approval",
+                        "message": msg,
+                        "approval_url": exec_res.get("approval_url"),
+                        "detail": msg,
+                    },
+                )
+
+            if exec_res["status"] != "executed":
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=exec_res.get("message") or "belo no pudo completar la operación. No se movió plata.",
+                )
+
+            fresh = exec_res.get("fresh_account")
+            if fresh is not None:
+                acc_patch = {
+                    "pesos": fresh.pesos,
+                    "dolares": fresh.dolares,
+                    "rendimiento": fresh.rendimiento,
+                    "rate": fresh.rate,
+                    "goal_saved": new_goal_saved,
+                }
+            else:
+                acc_patch = {
+                    "pesos": round(float(acc["pesos"]) + proposal.d_pesos, 2),
+                    "dolares": round(float(acc["dolares"]) + proposal.d_dolares, 2),
+                    "rendimiento": round(float(acc["rendimiento"]) + proposal.d_rend, 2),
+                    "goal_saved": new_goal_saved,
+                }
+            updated_acc = await store.update_account(user_id, acc_patch)
+            tx = exec_res.get("transaction")
+            quote = exec_res.get("quote")
+            tx_id = tx.id if tx else (quote.id if quote else proposal.id)
+            tech_note = f"belo mcp · tx {tx_id}"
+        else:
+            # Verificar variación de cotización > 1 % (modo demo)
+            current_rate = float(acc["rate"])
+            if proposal.rate > 0 and abs(current_rate - proposal.rate) / proposal.rate > 0.01:
+                replacement = build_replacement_proposal(proposal, new_rate=current_rate, now=now)
+                await store.create_proposal(user_id, replacement, plan_id=row.get("plan_id"))
+                await store.update_proposal(
+                    user_id,
+                    proposal_id,
+                    {
+                        "status": "cancelled",
+                        "replacement_proposal_id": replacement.id,
+                        "decided_at": now.isoformat(),
+                    },
+                )
+                msg = "El precio del dólar cambió más de 1 %. Te preparé una propuesta nueva."
+                return JSONResponse(
+                    status_code=status.HTTP_409_CONFLICT,
+                    content={
+                        "status": "cancelled_rate_changed",
+                        "message": msg,
+                        "replacement_proposal_id": replacement.id,
+                        "detail": msg,
+                    },
+                )
+
+            new_pesos = round(float(acc["pesos"]) + proposal.d_pesos, 2)
+            new_dolares = round(float(acc["dolares"]) + proposal.d_dolares, 2)
+            new_rend = round(float(acc["rendimiento"]) + proposal.d_rend, 2)
+            updated_acc = await store.update_account(
+                user_id,
+                {
+                    "pesos": new_pesos,
+                    "dolares": new_dolares,
+                    "rendimiento": new_rend,
+                    "goal_saved": new_goal_saved,
+                },
+            )
+            tech_note = f"propuesta {proposal.id} · ejecutada (simulada)"
+
         await store.update_proposal(
             user_id,
             proposal_id,
@@ -489,7 +649,7 @@ def create_app() -> FastAPI:
                     HistoryKV(key="Aprobado por", value=f"Vos, hoy {hhmm_now(now)}").model_dump(),
                     HistoryKV(key="Cotización", value=dots(proposal.rate)).model_dump(),
                 ],
-                "tech": f"propuesta {proposal.id} · ejecutada (simulada)",
+                "tech": tech_note,
                 "created_at": now.isoformat(),
             }
         )
@@ -577,6 +737,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> IncomeEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         new_pesos = round(float(acc["pesos"]) + body.amount_usd, 2)
         acc = await store.update_account(user_id, {"pesos": new_pesos})
 
@@ -634,6 +795,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> RateEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         new_rate = round(float(acc["rate"]) * (1 + body.delta_pct))
         acc = await store.update_account(user_id, {"rate": new_rate})
 
@@ -712,6 +874,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> TickEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         now = utc_now()
         notes: list[str] = []
 
@@ -797,8 +960,167 @@ def create_app() -> FastAPI:
 
     @app.post("/api/demo/reset", response_model=ResetDemoResponse, tags=["events"])
     async def reset_demo(user_id: UserId, store: StoreDep) -> ResetDemoResponse:
+        acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         await store.reset_demo(user_id)
         return ResetDemoResponse(ok=True)
+
+    # ------------------------------------------------------------------
+    # 4. Conexión real con belo MCP (status, OAuth web, sync)
+    # ------------------------------------------------------------------
+    @app.get("/api/belo/status", response_model=BeloStatusResponse, tags=["belo"])
+    async def belo_status(
+        user_id: UserId,
+        store: StoreDep,
+        belo: BeloDep,
+    ) -> BeloStatusResponse:
+        acc = await store.ensure_seeded(user_id)
+        data = await belo.get_status(user_id, acc)
+        return BeloStatusResponse(**data)
+
+    @app.post("/api/belo/connect", response_model=BeloConnectResponse, tags=["belo"])
+    async def belo_connect(
+        body: BeloConnectRequest,
+        user_id: UserId,
+        belo: BeloDep,
+    ) -> BeloConnectResponse:
+        updated, prof = await belo.connect(user_id, belotag=body.belotag)
+        return BeloConnectResponse(
+            status="connected",
+            account=AccountResponse(
+                pesos=float(updated["pesos"]),
+                dolares=float(updated["dolares"]),
+                rendimiento=float(updated["rendimiento"]),
+                rate=float(updated["rate"]),
+                mode=updated.get("mode", "belo"),
+                belotag=updated.get("belotag"),
+                username=updated.get("username"),
+            ),
+            profile=ProfileResponse(**prof),
+        )
+
+    @app.post("/api/belo/disconnect", response_model=BeloDisconnectResponse, tags=["belo"])
+    async def belo_disconnect(user_id: UserId, belo: BeloDep) -> BeloDisconnectResponse:
+        updated = await belo.disconnect(user_id)
+        return BeloDisconnectResponse(status="disconnected", mode=updated.get("mode", "demo"))
+
+    @app.post("/api/belo/sync", response_model=BeloSyncResponse, tags=["belo"])
+    async def belo_sync(user_id: UserId, belo: BeloDep) -> BeloSyncResponse:
+        res = await belo.sync_and_evaluate(user_id)
+        updated = res["account"]
+        return BeloSyncResponse(
+            account=AccountResponse(
+                pesos=float(updated["pesos"]),
+                dolares=float(updated["dolares"]),
+                rendimiento=float(updated["rendimiento"]),
+                rate=float(updated["rate"]),
+                mode=updated.get("mode", "belo"),
+                belotag=updated.get("belotag"),
+                username=updated.get("username"),
+            ),
+            profile=ProfileResponse(**res["profile"]),
+            proposals_created=res["proposals_created"],
+            message=res["message"],
+            agent_used=bool(res.get("agent_used")),
+            tools_used=[AgentToolTrace(**t) for t in res.get("tools_used", [])],
+        )
+
+    @app.post("/api/agent/analyze", response_model=AgentAnalyzeResponse, tags=["agent"])
+    async def agent_analyze(user_id: UserId, belo: BeloDep) -> AgentAnalyzeResponse:
+        res = await belo.analyze_with_agent(user_id)
+        return AgentAnalyzeResponse(
+            decision=res["decision"],
+            message=res["message"],
+            proposals_created=res["proposals_created"],
+            proposal=res["proposal"],
+            agent_used=res["agent_used"],
+            tools_used=[AgentToolTrace(**t) for t in res["tools_used"]],
+        )
+
+    @app.post("/api/agent/ask", response_model=AgentAskResponse, tags=["agent"])
+    async def agent_ask(
+        body: AgentAskRequest,
+        user_id: UserId,
+        belo: BeloDep,
+    ) -> AgentAskResponse:
+        res = await belo.ask_agent(user_id, body.question)
+        return AgentAskResponse(
+            reply=res["reply"],
+            agent_used=res["agent_used"],
+            tools_used=[AgentToolTrace(**t) for t in res["tools_used"]],
+        )
+
+    def _verify_cron_secret(request: Request, cfg: Settings) -> None:
+        if not cfg.cron_secret:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="CRON_SECRET no configurado en el servidor.",
+            )
+        auth = request.headers.get("authorization", "")
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            token = request.headers.get("x-cron-secret", "").strip()
+        if not token or not hmac.compare_digest(token, cfg.cron_secret):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Autorización cron inválida.",
+            )
+
+    @app.post("/api/cron/agent-tick", response_model=CronTickResponse, tags=["agent"])
+    @app.get("/api/cron/agent-tick", response_model=CronTickResponse, tags=["agent"], include_in_schema=False)
+    async def cron_agent_tick(
+        request: Request,
+        cfg: SettingsDep,
+        belo: BeloDep,
+    ) -> CronTickResponse:
+        _verify_cron_secret(request, cfg)
+        res = await belo.run_cron_tick()
+        return CronTickResponse(ok=True, **res)
+
+    @app.get("/api/belo/oauth/start", response_model=BeloOAuthStartResponse, tags=["belo"])
+    async def belo_oauth_start(
+        request: Request,
+        user_id: UserId,
+        cfg: SettingsDep,
+        belo: BeloDep,
+    ) -> BeloOAuthStartResponse:
+        if cfg.belo_public_base_url:
+            redirect_uri = f"{cfg.belo_public_base_url.rstrip('/')}/api/belo/oauth/callback"
+        else:
+            redirect_uri = str(request.url_for("belo_oauth_callback"))
+        data = await belo.start_web_oauth(user_id, redirect_uri=redirect_uri)
+        return BeloOAuthStartResponse(**data)
+
+    @app.get("/api/belo/oauth/callback", name="belo_oauth_callback", tags=["belo"])
+    async def belo_oauth_callback(
+        request: Request,
+        cfg: SettingsDep,
+        belo: BeloDep,
+        code: str | None = None,
+        state: str | None = None,
+        error: str | None = None,
+    ) -> RedirectResponse:
+        # Vuelve a la app (pantalla /belo) en vez de dejar al usuario en una
+        # página suelta. Nunca se refleja texto del query en HTML (evita XSS):
+        # el motivo viaja como parámetro y la app lo muestra como texto.
+        def back(estado: str, motivo: str | None = None) -> RedirectResponse:
+            query = {"estado": estado}
+            if motivo:
+                query["motivo"] = motivo[:200]
+            return RedirectResponse(
+                url=f"{_app_url(request, cfg)}/#/belo?{urlencode(query)}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
+
+        if error:
+            return back("error", "belo no autorizó la conexión.")
+        if not code or not state:
+            return back("error", "Faltan datos de la autorización. Probá de nuevo.")
+        try:
+            await belo.finish_web_oauth(code=code, state=state)
+        except HTTPException as exc:
+            return back("error", str(exc.detail))
+        return back("conectado")
 
     return app
 

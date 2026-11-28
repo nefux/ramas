@@ -1,0 +1,23 @@
+name: agent-cron
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger agent-tick if configured
+        env:
+          RAMAS_API_URL: ${{ secrets.RAMAS_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$RAMAS_API_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "RAMAS_API_URL o CRON_SECRET no configurados; salteando."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${RAMAS_API_URL%/}/api/cron/agent-tick"

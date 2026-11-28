@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
+import '../../core/router.dart';
 import '../../core/money.dart';
+import '../../data/app_error.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/account_button.dart';
+import '../components/agent_sheet.dart';
 import '../components/brand.dart';
 import '../components/first_steps.dart';
 import '../components/desk.dart';
@@ -43,6 +46,7 @@ class InicioScreen extends ConsumerWidget {
               if (!context.windowSize.hasRail) const RamasLogo(size: 28),
               const Spacer(),
               const DemoButton(),
+              const _BeloActions(),
               IconButton(
                 tooltip: 'Cómo funciona',
                 color: RamasColors.cream,
@@ -112,6 +116,8 @@ class InicioScreen extends ConsumerWidget {
         (a) => RefreshIndicator(
           color: RamasColors.violet,
           onRefresh: () async {
+            // Conectada a belo: primero traer saldos reales (y propuestas).
+            if (a.isBelo) await syncBelo(context, ref);
             refreshAll(ref);
             await ref.read(accountProvider.future).catchError((_) => a);
           },
@@ -389,6 +395,79 @@ class _InicioAside extends ConsumerWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Sincroniza con belo y avisa el resultado (o el error, sin romper nada).
+Future<void> syncBelo(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final s = await ref.read(repositoryProvider).beloSync();
+    showNotice(messenger, s.message);
+  } on Object catch (e) {
+    final err = AppError.from(e);
+    showNotice(
+      messenger,
+      err.message,
+      error: true,
+      action: err.status == 401
+          ? SnackBarAction(
+              label: 'Reconectar',
+              textColor: Colors.white,
+              onPressed: () => router.push('/belo'),
+            )
+          : null,
+    );
+  }
+}
+
+/// Cabecera en modo belo: insignia "belo" y botón del agente.
+class _BeloActions extends ConsumerWidget {
+  const _BeloActions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final acc = ref.watch(accountProvider).value;
+    if (acc == null || !acc.isBelo) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: acc.belotag == null
+              ? 'Conectado a belo'
+              : 'Conectado a belo · ${acc.belotag}',
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => context.push('/belo'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: RamasColors.lime,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  const Icon(
+                    Icons.link_rounded,
+                    size: 14,
+                    color: RamasColors.ink,
+                  ),
+                  Text('BELO', style: monoLabel(color: RamasColors.ink)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Preguntarle a mi agente',
+          color: RamasColors.cream,
+          onPressed: () => showAgentSheet(context, ref),
+          icon: const Icon(Icons.chat_bubble_outline_rounded),
+        ),
       ],
     );
   }
