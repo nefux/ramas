@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../state/providers.dart';
 import '../../state/seen.dart';
 import '../screens/plan_opciones_screen.dart' show showPlanChooser;
 import 'onboarding.dart';
@@ -43,7 +44,7 @@ final List<_Step> _steps = [
     Seen.stepAprobar,
     Icons.verified_user_outlined,
     'Aprobá tu primera propuesta',
-    'Revisá qué se mueve y por qué. Con Simular llega un cobro de ejemplo.',
+    'Cuando llegue un cobro, revisá qué se mueve y por qué.',
     (c, _) => c.go('/aprobar'),
   ),
 ];
@@ -62,6 +63,20 @@ class FirstStepsCard extends ConsumerWidget {
     final count = _steps.where((s) => done.contains(s.$1)).length;
     final next = _steps.where((s) => !done.contains(s.$1)).firstOrNull;
     final hide = ref.read(seenProvider.notifier);
+    final demo = ref.watch(isDemoProvider);
+    final steps = [
+      for (final s in _steps)
+        if (s.$1 == Seen.stepAprobar && demo)
+          (
+            s.$1,
+            s.$2,
+            s.$3,
+            'Revisá qué se mueve y por qué. Con Simular llega un cobro de ejemplo.',
+            s.$5,
+          )
+        else
+          s,
+    ];
 
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
@@ -127,8 +142,8 @@ class FirstStepsCard extends ConsumerWidget {
               ),
             )
           else
-            for (final s in _steps)
-              _StepRow(s, done: done.contains(s.$1), next: s == next),
+            for (final s in steps)
+              _StepRow(s, done: done.contains(s.$1), next: s.$1 == next.$1),
         ],
       ),
     );

@@ -30,7 +30,11 @@ class PlanLineChart extends StatelessWidget {
 
   // Rango del eje redondeado a 200 para que quepan ambas líneas.
   double get _lo => (_all.reduce(math.min) / 200).floor() * 200;
-  double get _hi => (_all.reduce(math.max) / 200).ceil() * 200;
+  double get _hi {
+    final hi = (_all.reduce(math.max) / 200).ceil() * 200;
+    return hi <= _lo ? _lo + 200 : hi.toDouble();
+  }
+
   List<double> get _all => [
     for (final v in [...r.hecho, ...r.conPlan, for (final o in others) ...o.$2])
       v.toDouble(),
@@ -195,39 +199,42 @@ class Sparkline extends StatelessWidget {
   const Sparkline(this.values, {super.key});
   final List<num> values;
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 120,
-    height: 50,
-    child: LineChart(
-      LineChartData(
-        minY: math.min(0, values.reduce(math.min).toDouble()),
-        maxY: math.max(1, values.reduce(math.max).toDouble() * 1.1),
-        titlesData: const FlTitlesData(show: false),
-        gridData: const FlGridData(show: false),
-        borderData: FlBorderData(show: false),
-        lineTouchData: const LineTouchData(enabled: false),
-        lineBarsData: [
-          LineChartBarData(
-            spots: [
-              for (var i = 0; i < values.length; i++)
-                FlSpot(i.toDouble(), values[i].toDouble()),
-            ],
-            color: RamasColors.lime,
-            barWidth: 2.5,
-            dotData: FlDotData(
-              checkToShowDot: (s, _) => s.x == values.length - 1,
-              getDotPainter: (_, _, _, _) => FlDotCirclePainter(
-                radius: 5,
-                color: RamasColors.lime,
-                strokeColor: RamasColors.violet,
-                strokeWidth: 2,
+  Widget build(BuildContext context) {
+    if (values.isEmpty) return const SizedBox(width: 120, height: 50);
+    return SizedBox(
+      width: 120,
+      height: 50,
+      child: LineChart(
+        LineChartData(
+          minY: math.min(0, values.reduce(math.min).toDouble()),
+          maxY: math.max(1, values.reduce(math.max).toDouble() * 1.1),
+          titlesData: const FlTitlesData(show: false),
+          gridData: const FlGridData(show: false),
+          borderData: FlBorderData(show: false),
+          lineTouchData: const LineTouchData(enabled: false),
+          lineBarsData: [
+            LineChartBarData(
+              spots: [
+                for (var i = 0; i < values.length; i++)
+                  FlSpot(i.toDouble(), values[i].toDouble()),
+              ],
+              color: RamasColors.lime,
+              barWidth: 2.5,
+              dotData: FlDotData(
+                checkToShowDot: (s, _) => s.x == values.length - 1,
+                getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                  radius: 5,
+                  color: RamasColors.lime,
+                  strokeColor: RamasColors.violet,
+                  strokeWidth: 2,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Columnas mes a mes: arriba ganó, abajo perdió.
@@ -308,61 +315,64 @@ class ScenarioBars extends StatelessWidget {
   final List<(String, num)> items;
 
   @override
-  Widget build(BuildContext context) => Grow(
-    builder: (t) => LayoutBuilder(
-      builder: (context, box) {
-        // Rango con aire para la etiqueta del monto a cada lado.
-        final vs = [for (final (_, v) in items) v.toDouble()];
-        final lo = math.min(0, vs.reduce(math.min)) * 1.7 - 1;
-        final hi = math.max(0, vs.reduce(math.max)) * 1.4 + 1;
-        final w = box.maxWidth, x0 = w * (0 - lo) / (hi - lo);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (name, v) in items) ...[
-              Text(name, style: sans(13, w: FontWeight.w600)),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 22,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: v >= 0 ? x0 : x0 - v.abs() * t / (hi - lo) * w,
-                      width: v.abs() * t / (hi - lo) * w,
-                      top: 0,
-                      bottom: 0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: v >= 0
-                              ? RamasColors.violet
-                              : RamasColors.coral,
-                          borderRadius: BorderRadius.circular(4),
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Grow(
+      builder: (t) => LayoutBuilder(
+        builder: (context, box) {
+          // Rango con aire para la etiqueta del monto a cada lado.
+          final vs = [for (final (_, v) in items) v.toDouble()];
+          final lo = math.min(0, vs.reduce(math.min)) * 1.7 - 1;
+          final hi = math.max(0, vs.reduce(math.max)) * 1.4 + 1;
+          final w = box.maxWidth, x0 = w * (0 - lo) / (hi - lo);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (name, v) in items) ...[
+                Text(name, style: sans(13, w: FontWeight.w600)),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 22,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: v >= 0 ? x0 : x0 - v.abs() * t / (hi - lo) * w,
+                        width: v.abs() * t / (hi - lo) * w,
+                        top: 0,
+                        bottom: 0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: v >= 0
+                                ? RamasColors.violet
+                                : RamasColors.coral,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: v >= 0
-                          ? x0 + v.abs() * t / (hi - lo) * w + 8
-                          : null,
-                      right: v < 0
-                          ? w - (x0 - v.abs() * t / (hi - lo) * w) + 8
-                          : null,
-                      top: 3,
-                      child: Text(
-                        money(v, signed: true),
-                        style: sans(12, w: FontWeight.w700),
+                      Positioned(
+                        left: v >= 0
+                            ? x0 + v.abs() * t / (hi - lo) * w + 8
+                            : null,
+                        right: v < 0
+                            ? w - (x0 - v.abs() * t / (hi - lo) * w) + 8
+                            : null,
+                        top: 3,
+                        child: Text(
+                          money(v, signed: true),
+                          style: sans(12, w: FontWeight.w700),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
+              ],
             ],
-          ],
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }
 
 class LegendDot extends StatelessWidget {
@@ -449,6 +459,7 @@ class _MoneyDonutState extends State<MoneyDonut> {
                             centerSpaceRadius: 40,
                             pieTouchData: PieTouchData(
                               touchCallback: (e, r) {
+                                if (total == 0) return;
                                 final i =
                                     r?.touchedSection?.touchedSectionIndex;
                                 if (e is FlTapUpEvent &&
@@ -460,23 +471,34 @@ class _MoneyDonutState extends State<MoneyDonut> {
                               },
                             ),
                             sections: [
-                              for (var i = 0; i < parts.length; i++)
+                              if (total == 0)
                                 PieChartSectionData(
-                                  value: parts[i].$2 * t,
-                                  color: parts[i].$3.withValues(
-                                    alpha: _sel == null || _sel == i ? 1 : .35,
-                                  ),
-                                  radius: i == shown ? 22 : 18,
-                                  showTitle: false,
-                                ),
-                              // Relleno transparente mientras la dona "se dibuja".
-                              if (t < 1)
-                                PieChartSectionData(
-                                  value: total * (1 - t),
-                                  color: Colors.transparent,
+                                  value: 1,
+                                  color: RamasColors.border,
                                   radius: 18,
                                   showTitle: false,
-                                ),
+                                )
+                              else ...[
+                                for (var i = 0; i < parts.length; i++)
+                                  PieChartSectionData(
+                                    value: parts[i].$2 * t,
+                                    color: parts[i].$3.withValues(
+                                      alpha: _sel == null || _sel == i
+                                          ? 1
+                                          : .35,
+                                    ),
+                                    radius: i == shown ? 22 : 18,
+                                    showTitle: false,
+                                  ),
+                                // Relleno transparente mientras la dona "se dibuja".
+                                if (t < 1)
+                                  PieChartSectionData(
+                                    value: total * (1 - t),
+                                    color: Colors.transparent,
+                                    radius: 18,
+                                    showTitle: false,
+                                  ),
+                              ],
                             ],
                           ),
                         ),
@@ -484,20 +506,35 @@ class _MoneyDonutState extends State<MoneyDonut> {
                     ),
                     AnimatedSwitcher(
                       duration: motion(context, 200),
-                      child: Column(
-                        key: ValueKey(shown),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$pct %',
-                            style: sans(20, w: FontWeight.w800, ls: -.04),
-                          ),
-                          Text(
-                            parts[shown].$1.toLowerCase(),
-                            style: sans(11.5, color: RamasColors.inkSoft),
-                          ),
-                        ],
-                      ),
+                      child: total == 0
+                          ? Column(
+                              key: const ValueKey('empty'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  widget.hidden ? '•••' : 'US\$0',
+                                  style: sans(18, w: FontWeight.w800, ls: -.04),
+                                ),
+                                Text(
+                                  'sin saldo',
+                                  style: sans(11.5, color: RamasColors.inkSoft),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              key: ValueKey(shown),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$pct %',
+                                  style: sans(20, w: FontWeight.w800, ls: -.04),
+                                ),
+                                Text(
+                                  parts[shown].$1.toLowerCase(),
+                                  style: sans(11.5, color: RamasColors.inkSoft),
+                                ),
+                              ],
+                            ),
                     ),
                   ],
                 ),

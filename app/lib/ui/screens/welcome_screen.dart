@@ -94,7 +94,9 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
   Widget build(BuildContext context) {
     final logo = _iv(0, .45), deco = _iv(.2, 1);
     final wide = !context.windowSize.isCompact;
-    final user = ref.watch(sessionProvider).value;
+    final session = ref.watch(sessionProvider);
+    final loadingSession = session.isLoading && !session.hasValue;
+    final user = session.value;
     final decoSize = wide ? 620.0 : 320.0;
     return Scaffold(
       backgroundColor: RamasColors.violet,
@@ -198,7 +200,13 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
                               _in(
                                 .55,
                                 .9,
-                                user != null
+                                loadingSession
+                                    ? const SkeletonBox(
+                                        height: 52,
+                                        onViolet: true,
+                                        radius: 99,
+                                      )
+                                    : user != null
                                     ? RamasButton(
                                         'Seguir como ${user.handle}',
                                         kind: RamasButtonKind.onViolet,
@@ -216,7 +224,9 @@ class _WelcomeState extends ConsumerState<WelcomeScreen>
                               _in(
                                 .65,
                                 1,
-                                user != null
+                                loadingSession
+                                    ? const SizedBox(height: 52)
+                                    : user != null
                                     ? RamasButton(
                                         'Cómo funciona',
                                         kind: RamasButtonKind.outline,

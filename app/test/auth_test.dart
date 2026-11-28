@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramas/core/router.dart';
+import 'package:ramas/data/api_repository.dart';
 import 'package:ramas/main.dart';
 import 'package:ramas/state/auth.dart';
+import 'package:ramas/state/providers.dart';
 
 void main() {
   setUp(() => SessionNotifier.delay = Duration.zero);
@@ -29,7 +31,8 @@ void main() {
     expect(validateUsername(''), isNotNull);
     expect(validateUsername('ab'), contains('3'));
     expect(validateUsername('ana perez'), contains('Solo'));
-    expect(validateUsername('ana.perez_1'), isNull);
+    expect(validateUsername('ana.perez'), contains('Solo'));
+    expect(validateUsername('ana_perez_1'), isNull);
     expect(validateEmail('ana@'), isNotNull);
     expect(validateEmail('ana@ramas.app'), isNull);
     expect(validatePassword('corta1'), contains('8'));
@@ -56,7 +59,7 @@ void main() {
     expect(find.text('Escribí tu email.'), findsOneWidget);
     expect(find.text('Escribí tu contraseña.'), findsOneWidget);
 
-    await type(t, 'Nombre de usuario', 'ana.perez');
+    await type(t, 'Nombre de usuario', 'ana_perez');
     await type(t, 'Email', 'ana@ramas.app');
     await type(t, 'Contraseña', 'clave1234');
     await t.tap(find.text('Crear mi cuenta'));
@@ -70,7 +73,7 @@ void main() {
     expect(find.text('HOLA · TU PLATA'), findsOneWidget);
     expect(find.text('A'), findsOneWidget); // avatar con la inicial
 
-    await t.tap(find.byTooltip('@ana.perez'));
+    await t.tap(find.byTooltip('@ana_perez'));
     await t.pumpAndSettle();
     expect(find.text('ana@ramas.app'), findsOneWidget);
     await t.tap(find.text('Cerrar sesión'));
@@ -131,5 +134,47 @@ void main() {
     expect(find.text('Nombre de usuario'), findsOneWidget);
     expect(find.text('Crear mi cuenta'), findsOneWidget);
     expect(find.text('leo@ramas.app'), findsOneWidget);
+  });
+
+  testWidgets('disponibilidad de usuario en vivo con fallback offline', (
+    t,
+  ) async {
+    phone(t);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          usernameCheckerProvider.overrideWithValue((name) async {
+            if (name == 'ocupado') {
+              return const UsernameCheck(
+                available: false,
+                reason: 'Ese nombre de usuario ya está en uso.',
+              );
+            }
+            if (name == 'sin_red') return null;
+            return const UsernameCheck(available: true);
+          }),
+        ],
+        child: const RamasApp(),
+      ),
+    );
+    router.go('/registro');
+    await t.pumpAndSettle();
+
+    await type(t, 'Nombre de usuario', 'libre_ok');
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(find.text('¡Está disponible!'), findsOneWidget);
+
+    await type(t, 'Nombre de usuario', 'ocupado');
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(find.text('Ese nombre de usuario ya está en uso.'), findsOneWidget);
+
+    // Si el check falla (null), no traba el formulario.
+    await type(t, 'Nombre de usuario', 'sin_red');
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(find.text('Ese nombre de usuario ya está en uso.'), findsNothing);
+    expect(find.text('Así te mostramos en la app.'), findsOneWidget);
   });
 }

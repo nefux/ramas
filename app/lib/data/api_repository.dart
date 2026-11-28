@@ -228,7 +228,9 @@ class _AuthInterceptor extends QueuedInterceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (options.path.endsWith('/health')) return handler.next(options);
+    if (options.path.endsWith('/health') || options.path.startsWith('/auth/')) {
+      return handler.next(options);
+    }
     try {
       final t = await _token();
       if (t != null) options.headers['Authorization'] = 'Bearer $t';
@@ -304,7 +306,50 @@ Account accountFromJson(Map<String, dynamic> j) => Account(
   dolares: _num(j['dolares']),
   rendimiento: _num(j['rendimiento']),
   rate: _clean(_num(j['rate'], 1280)),
+  mode: j['mode'] == 'live' ? 'live' : 'demo',
+  username: j['username'] is String ? j['username'] as String : null,
 );
+
+/// Resultado de `GET /api/auth/username-available`.
+class UsernameCheck {
+  const UsernameCheck({required this.available, this.reason});
+  final bool available;
+
+  /// Por qué no se puede, listo para mostrar (null si está disponible).
+  final String? reason;
+}
+
+/// Consulta si un nombre de usuario está libre. Sin sesión (es público).
+/// Devuelve null si no se pudo saber (sin conexión): el registro no se traba
+/// por eso; igual lo verifica la base al crear la cuenta.
+Future<UsernameCheck?> checkUsernameAvailable(
+  String username, {
+  Dio? dio,
+}) async {
+  final client =
+      dio ??
+      Dio(
+        BaseOptions(
+          baseUrl: resolveApiBase(Env.apiBase),
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+        ),
+      );
+  try {
+    final res = await client.get<Object>(
+      '/auth/username-available',
+      queryParameters: {'username': username},
+    );
+    final j = res.data;
+    if (j is! Map) return null;
+    return UsernameCheck(
+      available: j['available'] == true,
+      reason: j['reason'] is String ? j['reason'] as String : null,
+    );
+  } on Object {
+    return null;
+  }
+}
 
 PlanRule ruleFromJson(Map<String, dynamic> j) => PlanRule(
   kind: _kinds[j['kind']] ?? RuleKind.savePct,

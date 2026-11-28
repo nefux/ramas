@@ -106,6 +106,9 @@ class InicioScreen extends ConsumerWidget {
         ],
       ),
       body: acc.ui(
+        loading: const Skeleton(
+          rows: [(1.0, 74.0), (1.0, 74.0), (1.0, 74.0), (1.0, 170.0)],
+        ),
         (a) => RefreshIndicator(
           color: RamasColors.violet,
           onRefresh: () async {
@@ -260,11 +263,12 @@ class _InicioAside extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(planProvider).value;
-    final r = plan == null
-        ? null
-        : ref.watch(planResultProvider(plan.rule)).value;
-    final hist = ref.watch(historyProvider).value ?? const <HistoryItem>[];
+    final planAsync = ref.watch(planProvider);
+    final plan = planAsync.value;
+    final res = plan == null ? null : ref.watch(planResultProvider(plan.rule));
+    final r = res?.value;
+    final histAsync = ref.watch(historyProvider);
+    final hist = histAsync.value ?? const <HistoryItem>[];
     final hidden = ref.watch(hideAmountsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,72 +276,96 @@ class _InicioAside extends ConsumerWidget {
         DeskSection(
           'TU PLAN',
           action: DeskLink('Ver', onTap: () => context.go('/planes')),
-          child: DeskCard(
-            onTap: () => context.go('/planes'),
-            child: plan == null
-                ? Text(
-                    'Todavía no tenés un plan. Armá uno: se prueba antes y no se mueve plata.',
-                    style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        plan.paused
-                            ? 'EN PAUSA · DESDE ${plan.since.toUpperCase()}'
-                            : 'ACTIVO · DESDE ${plan.since.toUpperCase()}',
-                        style: monoLabel(
-                          color: plan.paused
-                              ? RamasColors.amber
-                              : RamasColors.lime,
-                        ),
-                      ),
-                      Text(
-                        plan.rule.title,
-                        style: sans(
-                          15,
-                          w: FontWeight.w700,
-                          ls: -.02,
-                          color: RamasColors.cream,
-                          height: 1.3,
-                        ),
-                      ),
-                      if (r != null)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+          child: planAsync.isLoading && !planAsync.hasValue
+              ? const SkeletonBox(height: 84, onViolet: true)
+              : DeskCard(
+                  onTap: () => context.go('/planes'),
+                  child: plan == null
+                      ? Text(
+                          'Todavía no tenés un plan. Armá uno: se prueba antes y no se mueve plata.',
+                          style: sans(
+                            13.5,
+                            color: RamasColors.onViolet,
+                            height: 1.4,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 6,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    money(r.ganancia, signed: true),
-                                    style: sans(
-                                      24,
-                                      w: FontWeight.w800,
-                                      ls: -.04,
-                                      color: RamasColors.lime,
-                                    ),
-                                  ),
-                                  Text(
-                                    'en 6 meses, contra lo que hiciste',
-                                    style: sans(
-                                      12.5,
-                                      color: RamasColors.onViolet,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              plan.paused
+                                  ? 'EN PAUSA · DESDE ${plan.since.toUpperCase()}'
+                                  : 'ACTIVO · DESDE ${plan.since.toUpperCase()}',
+                              style: monoLabel(
+                                color: plan.paused
+                                    ? RamasColors.amber
+                                    : RamasColors.lime,
                               ),
                             ),
-                            Sparkline(r.diff),
+                            Text(
+                              plan.rule.title,
+                              style: sans(
+                                15,
+                                w: FontWeight.w700,
+                                ls: -.02,
+                                color: RamasColors.cream,
+                                height: 1.3,
+                              ),
+                            ),
+                            if (r != null)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          money(r.ganancia, signed: true),
+                                          style: sans(
+                                            24,
+                                            w: FontWeight.w800,
+                                            ls: -.04,
+                                            color: RamasColors.lime,
+                                          ),
+                                        ),
+                                        Text(
+                                          'en 6 meses, contra lo que hiciste',
+                                          style: sans(
+                                            12.5,
+                                            color: RamasColors.onViolet,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Sparkline(r.diff),
+                                ],
+                              )
+                            else if (res?.isLoading ?? false)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: SkeletonBox(height: 44, onViolet: true),
+                              ),
                           ],
                         ),
-                    ],
-                  ),
-          ),
+                ),
         ),
-        if (hist.isNotEmpty) ...[
+        if (histAsync.isLoading && !histAsync.hasValue) ...[
+          const SizedBox(height: 28),
+          const DeskSection(
+            'ÚLTIMOS MOVIMIENTOS',
+            child: Column(
+              spacing: 8,
+              children: [
+                SkeletonBox(height: 54, onViolet: true),
+                SkeletonBox(height: 54, onViolet: true),
+              ],
+            ),
+          ),
+        ] else if (hist.isNotEmpty) ...[
           const SizedBox(height: 28),
           DeskSection(
             'ÚLTIMOS MOVIMIENTOS',

@@ -105,7 +105,55 @@ void main() {
     final a = await repo.account();
     expect(a.total, 2074);
     expect(a.rate, 1280);
+    expect(a.isDemo, isTrue);
     expect(fake.calls.single.headers['Authorization'], 'Bearer jwt');
+  });
+
+  test('lee cuenta live con username y check de disponibilidad', () async {
+    final (repo, _) = build({
+      'GET /api/account': (_) => (
+        200,
+        {
+          'pesos': 0,
+          'dolares': 0,
+          'rendimiento': 0,
+          'rate': 1280,
+          'mode': 'live',
+          'username': 'ana_ramas',
+        },
+      ),
+    });
+    final live = await repo.account();
+    expect(live.isDemo, isFalse);
+    expect(live.username, 'ana_ramas');
+    expect(live.total, 0);
+
+    final adapter = FakeAdapter({
+      'GET /api/auth/username-available': (o) =>
+          o.queryParameters['username'] == 'ana_ramas'
+          ? (
+              200,
+              {
+                'username': 'ana_ramas',
+                'available': false,
+                'reason': 'Ese nombre de usuario ya está en uso.',
+              },
+            )
+          : (200, {'username': 'nueva', 'available': true, 'reason': null}),
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test/api'))
+      ..httpClientAdapter = adapter;
+    final taken = await checkUsernameAvailable('ana_ramas', dio: dio);
+    expect(taken?.available, isFalse);
+    expect(taken?.reason, contains('en uso'));
+
+    final free = await checkUsernameAvailable('nueva', dio: dio);
+    expect(free?.available, isTrue);
+
+    // Sin conexión: devuelve null en vez de lanzar error.
+    final offlineDio = Dio(BaseOptions(baseUrl: 'https://api.test/api'))
+      ..httpClientAdapter = FakeAdapter({});
+    expect(await checkUsernameAvailable('nueva', dio: offlineDio), isNull);
   });
 
   test('traduce propuestas, historial y planes', () async {

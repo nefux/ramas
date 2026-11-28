@@ -62,6 +62,30 @@ void main() {
     expect(s[2].rule.value, 180); // la mitad de lo que sobra
   });
 
+  test(
+    'cuenta sin ingresos (live en \$0): sugerencias y objetivo no rompen',
+    () {
+      const empty = Profile(
+        income: 0,
+        incomeEvery: 'una vez por mes',
+        spend: 0,
+      );
+      expect(empty.hasIncome, isFalse);
+      final s = suggestedPlans(empty);
+      expect(s.length, 5);
+      expect(s.first.rule.value, 20);
+
+      final (opts, warning) = goalOptions(
+        'Fondo de emergencia',
+        2500,
+        8,
+        empty,
+      );
+      expect(opts.length, 3);
+      expect(warning, isNull);
+    },
+  );
+
   group('pantallas', () {
     void phone(WidgetTester t) {
       t.view.physicalSize = const Size(390, 844);

@@ -12,11 +12,20 @@ class Account {
     required this.dolares,
     required this.rendimiento,
     this.rate = 1280,
+    this.mode = 'demo',
+    this.username,
   });
   final num pesos, dolares, rendimiento;
 
   /// Cotización: pesos por dólar.
   final num rate;
+
+  /// `demo` (cuenta de ejemplo, con simulador) o `live` (cuenta registrada:
+  /// arranca en \$0, sin plan, y el simulador no está disponible).
+  final String mode;
+  final String? username;
+
+  bool get isDemo => mode != 'live';
   num get total => pesos + dolares + rendimiento;
 
   Account add({
@@ -29,6 +38,8 @@ class Account {
     dolares: this.dolares + dolares,
     rendimiento: this.rendimiento + rendimiento,
     rate: rate ?? this.rate,
+    mode: mode,
+    username: username,
   );
 }
 
@@ -170,6 +181,9 @@ class Profile {
 
   /// Gasto mensual promedio (US$).
   final num spend;
+
+  /// Hay cobros para hacer cuentas (una cuenta nueva arranca sin movimientos).
+  bool get hasIncome => income > 0;
 }
 
 class ActivePlan {

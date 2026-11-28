@@ -38,7 +38,9 @@ class _State extends ConsumerState<PlanEntendidoScreen> {
         children: [
           const Pill('Paso 2 de 3 · Así lo entendimos'),
           Text(
-            parsed.hasValue && rule == null
+            parsed.isLoading && !parsed.hasValue
+                ? 'Leyendo tu plan…'
+                : parsed.hasValue && rule == null
                 ? 'No entendí tu plan'
                 : 'Así lo entendimos',
             style: h3(),

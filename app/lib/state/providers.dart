@@ -7,6 +7,7 @@ import '../data/app_error.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../ui/components/states.dart';
+import 'auth.dart';
 
 /// De dónde salen los datos: el backend o la cuenta de ejemplo en el teléfono.
 enum DataMode { api, local }
@@ -100,6 +101,22 @@ final planResultProvider = FutureProvider.family<PlanResult, PlanRule>(
   retry: retryPolicy,
 );
 
+/// Cuenta de ejemplo (con simulador). Mientras carga asume `live` si ya hay
+/// sesión real (evita que "SIMULAR" aparezca y desaparezca), o `demo` si no.
+final isDemoProvider = Provider<bool>((r) {
+  final acc = r.watch(accountProvider).value;
+  if (acc != null) return acc.isDemo;
+  return !(realAuth && r.watch(sessionProvider).value != null);
+});
+
+/// Verifica si un nombre de usuario está libre (null = no hay backend para
+/// preguntar; el formulario sigue sin esa ayuda).
+typedef UsernameChecker = Future<UsernameCheck?> Function(String username);
+
+final usernameCheckerProvider = Provider<UsernameChecker?>(
+  (r) => r.watch(dataSourceProvider).isApi ? checkUsernameAvailable : null,
+);
+
 /// Montos ocultos (el ojo de Inicio): útil para mostrar la app en público.
 final hideAmountsProvider = NotifierProvider<HideAmounts, bool>(
   HideAmounts.new,
@@ -114,6 +131,7 @@ class HideAmounts extends Notifier<bool> {
 /// Vuelve a pedir todo lo que muestra la cuenta.
 void refreshAll(WidgetRef ref) => ref
   ..invalidate(accountProvider)
+  ..invalidate(profileProvider)
   ..invalidate(proposalsProvider)
   ..invalidate(historyProvider)
   ..invalidate(planProvider)
