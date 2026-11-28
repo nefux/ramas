@@ -17,31 +17,80 @@ Para entrar a modo `belo`, el usuario tiene que autorizar a Ramas en la web de b
 
 ---
 
-## 2. Cómo probar el backend en tu compu en 2 minutos (sin Supabase ni configurar bases)
+## 2. Cómo instalar, configurar variables y probarlo en 2 minutos
 
-Podés levantar el servidor local listo para probar desde el navegador o conectar Flutter en desarrollo:
+### 2.1 Entorno Python (`.venv`) — solo la primera vez
 
-1. Abrí una terminal en la raíz del proyecto (`ramas-repo`) y corré:
-   ```powershell
-   # Opcional: si querés que responda el Agente con DeepSeek real
-   $env:DEEPSEEK_API_KEY="sk-tu-api-key"
+Si nunca corriste Python/FastAPI en tu compu (especialmente en Linux/Mac), creá un entorno virtual en la raíz del repo (`ramas-repo`):
 
-   python -m api.local_dev
-   ```
-   *(Si alguna vez no tenés sesión local de belo guardada, primero corré `python -m belo_mcp.example` una sola vez; te abre el navegador para autorizar tu cuenta belo).*
+**Linux / macOS:**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements.txt
+# Opcional: si querés cargar un archivo .env automáticamente
+pip install python-dotenv
+```
 
-2. Abrí en tu navegador:
-   - **`http://127.0.0.1:8000/api/docs`** -> Ahí ves todos los endpoints con botón **"Try it out"** para probar request y response en vivo sin escribir una línea de código.
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r api/requirements.txt
+# Opcional: si querés cargar un archivo .env automáticamente
+pip install python-dotenv
+```
 
-3. **Si querés probar Flutter apuntando a ese backend local:**
-   En desarrollo (`app/`), recordá que [`Env.hasApi`](../app/lib/core/env.dart#L21-L22) requiere `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `API_BASE`:
-   ```bash
-   flutter run -d chrome \
-     --dart-define=API_BASE=http://127.0.0.1:8000/api \
-     --dart-define=SUPABASE_URL=https://tu-proyecto.supabase.co \
-     --dart-define=SUPABASE_ANON_KEY=tu-anon-key
-   ```
-   *(En `api.local_dev`, el backend ignora la validación de JWT y usa un usuario fijo `local-dev-user`, pero Flutter igual necesita `SUPABASE_URL` / `SUPABASE_ANON_KEY` para entrar en modo API en vez de caer al `DemoRepository` local).*
+### 2.2 Qué variables de entorno necesita cada escenario
+
+#### A) Probar el backend local (`python -m api.local_dev` + Swagger)
+No hace falta configurar Supabase, base de datos ni `CRON_SECRET`. **Solo necesitás:**
+
+| Variable | Obligatoria | Ejemplo / Para qué sirve |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | Opcional *(recomendada)* | `"sk-tu-api-key"` — Activa el Agente IA real (`agent_used: true`) y el intérprete LLM. Sin ella, responde igual con fallback local. |
+| `AGENT_TIMEOUT_SECONDS` | Opcional | `"30.0"` — Timeout total del Agente (default `"22.0"`). |
+
+```powershell
+# PowerShell (Windows)
+$env:DEEPSEEK_API_KEY="sk-tu-api-key"
+python -m api.local_dev
+```
+```bash
+# Bash (Linux / macOS)
+export DEEPSEEK_API_KEY="sk-tu-api-key"
+python -m api.local_dev
+```
+*(Si querés usar archivo `.env`, copiá `.env.example` a `.env` —sin subirlo nunca a Git— y completá `DEEPSEEK_API_KEY=...`, asegurándote de tener `python-dotenv` instalado. Si todavía no autorizaste tu cuenta belo en esa compu, corré `python -m belo_mcp.example` una sola vez o usá `/api/belo/oauth/start`).*
+
+Abrí **`http://127.0.0.1:8000/api/docs`** en tu navegador para probar todos los endpoints con **"Try it out"**.
+
+#### B) Probar Flutter apuntando al backend local (`local_dev`)
+Aunque `local_dev` no valida JWT (usa el usuario fijo `local-dev-user`), [`Env.hasApi`](../app/lib/core/env.dart#L21-L22) exige `API_BASE`, `SUPABASE_URL` y `SUPABASE_ANON_KEY` para que Flutter salga del modo demo:
+
+```bash
+cd app
+flutter run -d chrome \
+  --dart-define=API_BASE=http://127.0.0.1:8000/api \
+  --dart-define=SUPABASE_URL=https://tu-proyecto.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=tu-anon-key
+```
+> **Ojo:** en Flutter **solo** van `SUPABASE_URL` y `SUPABASE_ANON_KEY` (públicas). **Nunca** pongas `DEEPSEEK_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` ni `CRON_SECRET` en `--dart-define`.
+
+#### C) Variables para Producción (Vercel + Supabase + Cron)
+Referencia completa en [`.env.example`](../.env.example). En Vercel -> *Environment Variables* cargás:
+
+| Variable | Dónde va | Para qué sirve |
+|---|---|---|
+| `SUPABASE_URL` | Vercel + Flutter (`--dart-define`) | URL de tu proyecto Supabase |
+| `SUPABASE_ANON_KEY` | Solo Flutter (`--dart-define`) | Clave pública anon de Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Solo Vercel (secreta) | Permite al backend leer/escribir tablas (`accounts`, `belo_connections`, etc.) |
+| `SUPABASE_JWT_SECRET` | Solo Vercel *(opcional)* | Solo si el proyecto Supabase usa JWT legacy HS256 (proyectos nuevos usan JWKS automático) |
+| `DEEPSEEK_API_KEY` | Solo Vercel (secreta) | Clave del LLM para `/api/plans/interpret`, `/api/agent/*` y `/api/belo/sync` |
+| `DEEPSEEK_MODEL` | Solo Vercel *(opcional)* | Default `"deepseek-chat"` |
+| `BELO_PUBLIC_BASE_URL` | Solo Vercel | URL pública HTTPS del deploy (ej: `https://ramas.vercel.app`) para armar el `redirect_uri` de OAuth |
+| `CRON_SECRET` | Vercel + GitHub Secrets | Token secreto para proteger `/api/cron/agent-tick` (junto con `RAMAS_API_URL` en GitHub Secrets si usás `.github/workflows/agent-cron.yml`) |
+| `BELO_ACCESS_TOKEN`, `BELO_REFRESH_TOKEN`, `BELO_CLIENT_ID` | Solo Vercel *(opcionales)* | **No hacen falta** en producción multiusuario (cada usuario conecta su belo vía OAuth Web); solo sirven para fijar una cuenta única headless |
 
 ---
 
