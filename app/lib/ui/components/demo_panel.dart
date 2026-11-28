@@ -148,27 +148,31 @@ Future<void> showDemoPanel(
 class DemoButton extends ConsumerWidget {
   const DemoButton({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Material(
-    color: RamasColors.cream.withValues(alpha: .14),
-    shape: const StadiumBorder(),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: () => showDemoPanel(context, ref),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            const Icon(
-              Icons.science_outlined,
-              size: 14,
-              color: RamasColors.cream,
+  Widget build(BuildContext context, WidgetRef ref) =>
+      // Cuentas registradas: el simulador no existe (el backend responde 403).
+      !ref.watch(isDemoProvider)
+      ? const SizedBox.shrink()
+      : Material(
+          color: RamasColors.cream.withValues(alpha: .14),
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => showDemoPanel(context, ref),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  const Icon(
+                    Icons.science_outlined,
+                    size: 14,
+                    color: RamasColors.cream,
+                  ),
+                  Text('SIMULAR', style: monoLabel(color: RamasColors.cream)),
+                ],
+              ),
             ),
-            Text('SIMULAR', style: monoLabel(color: RamasColors.cream)),
-          ],
-        ),
-      ),
-    ),
-  );
+          ),
+        );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/api_repository.dart' show UsernameCheck;
 import '../../data/app_error.dart';
 import '../../state/auth.dart';
 import '../../state/providers.dart';
@@ -30,8 +33,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _pass = TextEditingController();
   late bool _register = widget.register;
   bool _busy = false;
+  bool _forgotBusy = false;
   bool _demoBusy = false;
   bool _showPass = false;
+
+  /// Disponibilidad del usuario (registro): se consulta al dejar de tipear.
+  final _userField = GlobalKey<FormFieldState<String>>();
+  Timer? _debounce;
+  bool _checking = false;
+  UsernameCheck? _check;
+
+  /// Aviso informativo (no error): p. ej. "confirmá tu email".
+  String? _info;
 
   /// Error general (no de un campo): cuenta existente, sin conexión…
   String? _error;
@@ -41,7 +54,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _user.dispose();
     _email.dispose();
     _pass.dispose();
+    _debounce?.cancel();
     super.dispose();
+  }
+
+  /// Al tipear el usuario: espera 450 ms sin cambios y pregunta si está libre.
+  /// Sin backend (o sin conexión) no muestra nada: la base lo verifica igual.
+  void _onUsernameChanged(String value) {
+    _debounce?.cancel();
+    final name = value.trim().toLowerCase();
+    final checker = ref.read(usernameCheckerProvider);
+    setState(() {
+      _check = null;
+      _checking = checker != null && validateUsername(name) == null;
+    });
+    if (!_checking) return;
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final result = await checker!(name);
+      if (!mounted || _user.text.trim().toLowerCase() != name) return;
+      setState(() {
+        _checking = false;
+        _check = result;
+      });
+      _userField.currentState?.validate();
+    });
+  }
+
+  String? _validateUsername(String? v) {
+    final format = validateUsername(v);
+    if (format != null) return format;
+    if (_check != null && !_check!.available) {
+      return _check!.reason ?? 'Ese nombre de usuario ya está en uso.';
+    }
+    return null;
   }
 
   void _setMode(bool register) {
@@ -49,12 +94,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     setState(() {
       _register = register;
       _error = null;
+      _info = null;
     });
   }
 
   Future<void> _submit() async {
     if (_busy) return;
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _info = null;
+    });
     if (!(_form.currentState?.validate() ?? false)) return;
     setState(() => _busy = true);
     final router = GoRouter.of(context);
@@ -62,11 +111,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final session = ref.read(sessionProvider.notifier);
     try {
       if (_register) {
-        await session.signUp(
+        final signedIn = await session.signUp(
           username: _user.text,
           email: _email.text,
           password: _pass.text,
         );
+        if (!signedIn) {
+          // El proyecto pide confirmar el email: queda listo para entrar.
+          if (mounted) {
+            setState(() {
+              _register = false;
+              _info =
+                  'Te mandamos un email a ${_email.text.trim()} para confirmar tu cuenta. '
+                  'Cuando lo confirmes, entrá acá.';
+            });
+          }
+          return;
+        }
       } else {
         await session.signIn(email: _email.text, password: _pass.text);
       }
@@ -88,25 +149,57 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _forgot() async {
+    if (_busy || _forgotBusy) return;
     if (validateEmail(_email.text) != null) {
       setState(
         () => _error = 'Escribí tu email arriba y te ayudamos a recuperarla.',
       );
       return;
     }
+    setState(() {
+      _forgotBusy = true;
+      _error = null;
+    });
     final messenger = ScaffoldMessenger.of(context);
-    await ref.read(sessionProvider.notifier).resetPassword(_email.text);
-    showNotice(
-      messenger,
-      'Si hay una cuenta con ese email, te mandamos un enlace para crear una contraseña nueva.',
-    );
+    try {
+      await ref.read(sessionProvider.notifier).resetPassword(_email.text);
+      if (!mounted) return;
+      showNotice(
+        messenger,
+        'Si hay una cuenta con ese email, te mandamos un enlace para crear una contraseña nueva.',
+      );
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = AppError.from(e).message);
+    } finally {
+      if (mounted) setState(() => _forgotBusy = false);
+    }
   }
 
   Future<void> _tryDemo() async {
+    if (_demoBusy) return;
     setState(() => _demoBusy = true);
     final router = GoRouter.of(context);
-    await ref.read(dataSourceProvider.notifier).connect();
-    if (mounted) router.go('/inicio');
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (ref.read(sessionProvider).value != null) {
+        await ref.read(sessionProvider.notifier).signOut();
+      }
+      final s = await ref.read(dataSourceProvider.notifier).connect();
+      if (!mounted) return;
+      refreshAll(ref);
+      router.go('/inicio');
+      if (s.isFallback) {
+        showNotice(
+          messenger,
+          '${s.fallbackReason} Mientras tanto, usás una cuenta de ejemplo en este teléfono.',
+          error: true,
+        );
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = AppError.from(e).message);
+    } finally {
+      if (mounted) setState(() => _demoBusy = false);
+    }
   }
 
   void _back() => context.canPop() ? context.pop() : context.go('/');
@@ -238,6 +331,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           _ModeSwitch(register: _register, onChanged: _setMode),
           const SizedBox(height: 20),
           if (_error != null) _ErrorBanner(_error!),
+          if (_info != null) _InfoBanner(_info!),
           // El usuario aparece/desaparece sin saltos al cambiar de modo.
           AnimatedSize(
             duration: MediaQuery.disableAnimationsOf(context)
@@ -250,16 +344,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 : Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: _Field(
+                      fieldKey: _userField,
                       label: 'Nombre de usuario',
                       controller: _user,
-                      hint: 'ana.perez',
-                      helper: 'Así te mostramos en la app.',
+                      hint: 'ana_perez',
+                      helper: _check?.available == true
+                          ? '¡Está disponible!'
+                          : 'Así te mostramos en la app.',
+                      helperColor: _check?.available == true
+                          ? RamasColors.green
+                          : null,
                       prefix: '@',
-                      validator: validateUsername,
+                      validator: _validateUsername,
+                      onChanged: _onUsernameChanged,
                       autofill: const [AutofillHints.newUsername],
+                      suffix: _checking
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: RamasColors.violet,
+                                ),
+                              ),
+                            )
+                          : _check?.available == true
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              color: RamasColors.green,
+                            )
+                          : null,
                       formatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[A-Za-z0-9_.]'),
+                        FilteringTextInputFormatter.allow(usernameChars),
+                        // Como la base: siempre en minúsculas.
+                        TextInputFormatter.withFunction(
+                          (_, v) => v.copyWith(text: v.text.toLowerCase()),
                         ),
                         LengthLimitingTextInputFormatter(20),
                       ],
@@ -308,9 +428,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: _busy ? null : _forgot,
+                onPressed: _busy || _forgotBusy ? null : _forgot,
                 child: Text(
-                  '¿Olvidaste tu contraseña?',
+                  _forgotBusy
+                      ? 'Enviando enlace…'
+                      : '¿Olvidaste tu contraseña?',
                   style: sans(
                     13.5,
                     w: FontWeight.w600,
@@ -357,7 +479,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
               Flexible(
                 child: Text(
-                  'Versión de prueba: la cuenta queda guardada solo en este dispositivo.',
+                  realAuth
+                      ? 'Tu cuenta queda guardada y podés entrar desde cualquier dispositivo.'
+                      : 'Versión de prueba: la cuenta queda guardada solo en este dispositivo.',
                   textAlign: TextAlign.center,
                   style: sans(12, color: RamasColors.inkSoft, height: 1.4),
                 ),
@@ -595,6 +719,9 @@ class _Field extends StatelessWidget {
     required this.autofill,
     this.hint,
     this.helper,
+    this.helperColor,
+    this.fieldKey,
+    this.onChanged,
     this.prefix,
     this.icon,
     this.suffix,
@@ -609,6 +736,9 @@ class _Field extends StatelessWidget {
   final FormFieldValidator<String> validator;
   final List<String> autofill;
   final String? hint, helper, prefix;
+  final Color? helperColor;
+  final GlobalKey<FormFieldState<String>>? fieldKey;
+  final ValueChanged<String>? onChanged;
   final IconData? icon;
   final Widget? suffix;
   final TextInputType? keyboard;
@@ -628,7 +758,9 @@ class _Field extends StatelessWidget {
         Text(label, style: sans(13.5, w: FontWeight.w700, ls: -.01)),
         const SizedBox(height: 6),
         TextFormField(
+          key: fieldKey,
           controller: controller,
+          onChanged: onChanged,
           validator: validator,
           obscureText: obscure,
           keyboardType: keyboard,
@@ -648,7 +780,11 @@ class _Field extends StatelessWidget {
               color: RamasColors.inkSoft.withValues(alpha: .7),
             ),
             helperText: helper,
-            helperStyle: sans(12.5, color: RamasColors.inkSoft),
+            helperStyle: sans(
+              12.5,
+              w: helperColor == null ? FontWeight.w500 : FontWeight.w700,
+              color: helperColor ?? RamasColors.inkSoft,
+            ),
             errorStyle: sans(
               12.5,
               w: FontWeight.w600,
@@ -761,6 +897,37 @@ class _ErrorBanner extends StatelessWidget {
           const Icon(
             Icons.error_outline_rounded,
             color: RamasColors.coralDeep,
+            size: 20,
+          ),
+          Expanded(
+            child: Text(text, style: sans(14, w: FontWeight.w600, height: 1.4)),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _InfoBanner extends StatelessWidget {
+  const _InfoBanner(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: RamasColors.violetSoft,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          const Icon(
+            Icons.mark_email_read_outlined,
+            color: RamasColors.violet,
             size: 20,
           ),
           Expanded(

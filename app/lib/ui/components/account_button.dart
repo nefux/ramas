@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../state/auth.dart';
+import '../../state/providers.dart';
 import 'states.dart';
 
 /// Cabecera: con cuenta, un avatar con su inicial y menú (quién sos, cerrar
@@ -72,6 +73,7 @@ class AccountButton extends ConsumerWidget {
             final router = GoRouter.of(context);
             final messenger = ScaffoldMessenger.of(context);
             await ref.read(sessionProvider.notifier).signOut();
+            refreshAll(ref); // lo que se ve ahora es de la cuenta de ejemplo
             router.go('/');
             showNotice(messenger, 'Cerraste sesión. ¡Hasta pronto!');
           },

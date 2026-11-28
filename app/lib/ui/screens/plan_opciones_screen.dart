@@ -182,16 +182,22 @@ class PlanSugeridosScreen extends ConsumerWidget {
         children: [
           const Pill('Paso 1 de 3 · Sugeridos'),
           Text('Te sugerimos los números', style: h3()),
-          Text(
-            profile.hasValue
-                ? 'Con tus cobros (${money(profile.requireValue.income)} por mes) y tus gastos '
-                      '(unos ${money(profile.requireValue.spend)}). Vos elegís y podés ajustar.'
-                : '',
-            style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
-          ),
+          if (profile.isLoading && !profile.hasValue)
+            const SkeletonBox(width: 240, height: 14, onViolet: true)
+          else
+            Text(
+              !profile.hasValue
+                  ? 'No pudimos ver tus movimientos.'
+                  : profile.requireValue.hasIncome
+                  ? 'Con tus cobros (${money(profile.requireValue.income)} por mes) y tus gastos '
+                        '(unos ${money(profile.requireValue.spend)}). Vos elegís y podés ajustar.'
+                  : 'Todavía no tenés cobros registrados. Te damos ideas iniciales; vos elegís y podés ajustar.',
+              style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
+            ),
         ],
       ),
       body: profile.ui(
+        loading: const Skeleton(rows: Skeleton.history),
         (p) => ListView(
           padding: const EdgeInsets.only(bottom: 16),
           children: [

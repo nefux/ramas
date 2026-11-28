@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../state/providers.dart';
 import '../../state/seen.dart';
 import 'brand.dart';
 import 'ramas_button.dart';
@@ -33,14 +34,14 @@ const _steps = [
   (
     Icons.call_split_rounded,
     'Cada plan es una rama',
-    'Podés crear **variantes** de un plan, compararlas y quedarte con la que te convenza. '
-        'En esta cuenta de ejemplo, con **Simular** probás un cobro o un cambio del dólar.',
+    'Podés crear **variantes** de un plan, compararlas y quedarte con la que te convenza.',
   ),
 ];
 
 /// Tutorial de bienvenida. En teléfono, hoja desde abajo; en tablet y escritorio,
 /// diálogo centrado. Se puede saltar en cualquier momento.
 Future<void> showOnboarding(BuildContext context, WidgetRef ref) async {
+  final demo = ref.read(isDemoProvider);
   final wide = !context.windowSize.isCompact;
   if (wide) {
     await showDialog<void>(
@@ -52,9 +53,9 @@ Future<void> showOnboarding(BuildContext context, WidgetRef ref) async {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: const Padding(
-            padding: EdgeInsets.fromLTRB(28, 28, 28, 20),
-            child: _Onboarding(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 28, 28, 20),
+            child: _Onboarding(demo: demo),
           ),
         ),
       ),
@@ -70,10 +71,10 @@ Future<void> showOnboarding(BuildContext context, WidgetRef ref) async {
           top: Radius.circular(RamasRadius.m),
         ),
       ),
-      builder: (c) => const SheetBody(
+      builder: (c) => SheetBody(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(22, 0, 22, 16),
-          child: _Onboarding(),
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+          child: _Onboarding(demo: demo),
         ),
       ),
     );
@@ -83,7 +84,10 @@ Future<void> showOnboarding(BuildContext context, WidgetRef ref) async {
 }
 
 class _Onboarding extends StatefulWidget {
-  const _Onboarding();
+  const _Onboarding({required this.demo});
+
+  /// Cuenta de ejemplo: el último paso cuenta que existe el simulador.
+  final bool demo;
   @override
   State<_Onboarding> createState() => _OnboardingState();
 }
@@ -106,7 +110,10 @@ class _OnboardingState extends State<_Onboarding> {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, title, text) = _steps[_i];
+    final (icon, title, base) = _steps[_i];
+    final text = _last && widget.demo
+        ? '$base En esta cuenta de ejemplo, con **Simular** probás un cobro o un cambio del dólar.'
+        : base;
     final dur = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 260);

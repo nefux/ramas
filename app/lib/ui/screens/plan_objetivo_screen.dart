@@ -32,10 +32,43 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
   Profile p,
 ) {
   final perMonth = amount / months;
+  final buy = ((perMonth / 10).ceil() * 10).clamp(10, 1000);
+  final below = p.rate > 0 ? ((p.rate * .97) / 10).round() * 10 : 1250;
+  final buyMonths = (amount / buy).ceil();
+
+  if (!p.hasIncome) {
+    const pct = 20;
+    return (
+      [
+        (
+          'Págate primero hasta la meta',
+          'Guardás el $pct % de cada cobro que llegue hasta juntar ${money(amount)}.',
+          PlanRule(kind: RuleKind.saveGoal, value: pct, goal: amount),
+        ),
+        (
+          'Compra periódica',
+          'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
+          PlanRule(kind: RuleKind.buyMonthly, value: buy),
+        ),
+        goal == 'Protegerme del dólar'
+            ? (
+                'Comprar si el dólar baja',
+                'Solo comprás cuando baja de ${dots(below)}. Puede tardar más: compará antes de elegir.',
+                PlanRule(kind: RuleKind.buyOnRate, value: below),
+              )
+            : (
+                'Págate primero, sin tope',
+                'Guardás el $pct % de cada cobro y seguís después de la meta.',
+                const PlanRule(kind: RuleKind.savePct, value: pct),
+              ),
+      ],
+      null,
+    );
+  }
+
   final pct = ((perMonth / p.income * 100 / 5).ceil() * 5).clamp(5, 80);
   final saved = p.income * pct / 100;
-  final reachIn = (amount / saved).ceil();
-  final buy = (perMonth / 10).ceil() * 10;
+  final reachIn = saved > 0 ? (amount / saved).ceil() : months;
   final options = <GoalOption>[
     (
       'Págate primero hasta la meta',
@@ -44,7 +77,7 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
     ),
     (
       'Compra periódica',
-      'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en ${(amount / buy).ceil()} meses.',
+      'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
       PlanRule(kind: RuleKind.buyMonthly, value: buy),
     ),
     goal == 'Protegerme del dólar'
@@ -133,8 +166,11 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     onSelected: (_) => setState(() {
                       _goal = g;
                       // Fondo de emergencia: unos 3 meses de gastos, redondeado.
-                      if (g == 'Fondo de emergencia') {
-                        _amount = (p.spend * 3 / 250).round() * 250;
+                      if (g == 'Fondo de emergencia' && p.spend > 0) {
+                        _amount = ((p.spend * 3 / 250).round() * 250).clamp(
+                          500,
+                          10000,
+                        );
                       }
                     }),
                     shape: const StadiumBorder(),
@@ -176,8 +212,10 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
-                'Con tus movimientos: cobrás ${money(p.income)} ${p.incomeEvery} y gastás unos '
-                '${money(p.spend)} por mes.',
+                p.hasIncome
+                    ? 'Con tus movimientos: cobrás ${money(p.income)} ${p.incomeEvery} y gastás unos '
+                          '${money(p.spend)} por mes.'
+                    : 'Todavía no tenés cobros registrados. Armamos opciones de partida para tu meta; cuando lleguen movimientos ajustás a tu ritmo.',
                 style: sans(13.5, height: 1.4),
               ),
             ),
