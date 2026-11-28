@@ -71,8 +71,16 @@ class ApiRepository implements Repository {
     Map<String, dynamic>? query,
   }) => _send(() => _dio.get<Object>(path, queryParameters: query));
 
-  Future<Map<String, dynamic>> _post(String path, [Object? body]) =>
-      _send(() => _dio.post<Object>(path, data: body ?? const {}));
+  Future<Map<String, dynamic>> _post(
+    String path, [
+    Object? body,
+    Options? options,
+  ]) => _send(
+    () => _dio.post<Object>(path, data: body ?? const {}, options: options),
+  );
+
+  /// belo + IA pueden tardar (el backend corta a los 22 s): margen de 35 s.
+  static final _slow = Options(receiveTimeout: const Duration(seconds: 35));
 
   Future<Map<String, dynamic>> _send(
     Future<Response<Object>> Function() call,
@@ -201,6 +209,70 @@ class ApiRepository implements Repository {
     _hashes.clear();
   }
 
+  // --- belo ---
+
+  @override
+  Future<BeloStatus> beloStatus() async {
+    try {
+      final j = await _get('/belo/status');
+      return BeloStatus(
+        available: true,
+        connected: j['connected'] == true,
+        hasTokens: j['has_tokens'] == true,
+        belotag: j['belotag'] is String ? j['belotag'] as String : null,
+      );
+    } on AppError catch (e) {
+      // Backend sin la integración todavía: el botón queda "pronto".
+      if (e.status == 404 || e.status == 405) {
+        return const BeloStatus.unavailable();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> beloAuthUrl() async {
+    final j = await _get('/belo/oauth/start');
+    final url = j['auth_url'];
+    if (url is! String || url.isEmpty) {
+      throw const AppError(
+        'No pudimos abrir belo. Probá de nuevo en unos segundos.',
+        kind: AppErrorKind.server,
+      );
+    }
+    return url;
+  }
+
+  @override
+  Future<void> beloConnect({String? belotag}) => _post('/belo/connect', {
+    if (belotag != null && belotag.isNotEmpty) 'belotag': belotag,
+  }, _slow);
+
+  @override
+  Future<BeloSync> beloSync() async {
+    final j = await _post('/belo/sync', const {}, _slow);
+    return BeloSync(
+      _message(j),
+      proposalsCreated: _num(j['proposals_created']).toInt(),
+    );
+  }
+
+  @override
+  Future<void> beloDisconnect() => _post('/belo/disconnect');
+
+  @override
+  Future<AgentReply> askAgent(String question) async {
+    final j = await _post('/agent/ask', {'question': question}, _slow);
+    return AgentReply(
+      '${j['reply'] ?? ''}',
+      agentUsed: j['agent_used'] == true,
+      tools: [
+        for (final t in _list(j['tools_used']))
+          ('${t['tool'] ?? ''}', t['ok'] != false, '${t['summary'] ?? ''}'),
+      ],
+    );
+  }
+
   static String _message(Map<String, dynamic> j) =>
       '${j['message'] ?? 'Listo.'}';
 
@@ -306,8 +378,14 @@ Account accountFromJson(Map<String, dynamic> j) => Account(
   dolares: _num(j['dolares']),
   rendimiento: _num(j['rendimiento']),
   rate: _clean(_num(j['rate'], 1280)),
-  mode: j['mode'] == 'live' ? 'live' : 'demo',
+  // demo · live · belo (cualquier otro valor se trata como cuenta de ejemplo).
+  mode: switch (j['mode']) {
+    'live' => 'live',
+    'belo' => 'belo',
+    _ => 'demo',
+  },
   username: j['username'] is String ? j['username'] as String : null,
+  belotag: j['belotag'] is String ? j['belotag'] as String : null,
 );
 
 /// Resultado de `GET /api/auth/username-available`.

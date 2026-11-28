@@ -5,11 +5,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
+import '../../core/router.dart';
+import '../../data/app_error.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../../core/money.dart';
 import '../components/brand.dart';
+import 'belo_screen.dart' show openExternal;
 import '../components/desk.dart';
 import '../components/demo_panel.dart';
 import '../components/money_text.dart';
@@ -32,17 +35,43 @@ Future<bool> decideProposal(
 ) {
   HapticFeedback.mediumImpact();
   final seen = ref.read(seenProvider.notifier);
-  return act<void>(
-    context,
-    ref,
-    (r) => ok ? r.approve(p.id) : r.reject(p.id),
-    done: (_) => ok
-        ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
-        : 'No se movió plata. Queda anotado en tu historial.',
-  ).then((done) {
-    if (done && ok) seen.mark(Seen.stepAprobar); // primeros pasos
-    return done;
-  });
+  final messenger = ScaffoldMessenger.of(context);
+  return mutate<void>(ref, (r) => ok ? r.approve(p.id) : r.reject(p.id))
+      .then((_) {
+        showNotice(
+          messenger,
+          ok
+              ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
+              : 'No se movió plata. Queda anotado en tu historial.',
+        );
+        if (ok) seen.mark(Seen.stepAprobar); // primeros pasos
+        return true;
+      })
+      .catchError((Object e) {
+        final err = AppError.from(e);
+        // belo: aprobar en su app (biometría/PIN), o volver a autorizar.
+        final action = err.awaitingBelo && err.link != null
+            ? SnackBarAction(
+                label: 'Abrir belo',
+                textColor: Colors.white,
+                onPressed: () => openExternal(err.link!),
+              )
+            : err.status == 401 &&
+                  ref.read(accountProvider).value?.isBelo == true
+            ? SnackBarAction(
+                label: 'Reconectar',
+                textColor: Colors.white,
+                onPressed: () => router.push('/belo'),
+              )
+            : null;
+        showNotice(
+          messenger,
+          err.message,
+          error: !err.awaitingBelo,
+          action: action,
+        );
+        return false;
+      });
 }
 
 /// "Si dices Ahora no o no respondes en X h, tu plata no se mueve."

@@ -68,6 +68,16 @@ class AccountButton extends ConsumerWidget {
         ),
         const Divider(height: 1, color: RamasColors.border),
         MenuItemButton(
+          leadingIcon: const Icon(Icons.link_rounded, size: 20),
+          onPressed: () => context.push('/belo'),
+          child: Text(
+            ref.watch(accountProvider).value?.isBelo ?? false
+                ? 'Tu belo'
+                : 'Conectar belo',
+            style: sans(14.5, w: FontWeight.w600),
+          ),
+        ),
+        MenuItemButton(
           leadingIcon: const Icon(Icons.logout_rounded, size: 20),
           onPressed: () async {
             final router = GoRouter.of(context);

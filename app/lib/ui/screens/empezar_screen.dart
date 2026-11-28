@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../state/auth.dart';
+import '../../state/providers.dart';
 import '../components/brand.dart';
 import '../components/desk.dart';
 import '../components/onboarding.dart';
@@ -60,6 +61,8 @@ class EmpezarScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
+          // Opcional: conectar la cuenta real de belo antes de armar el plan.
+          const _BeloOffer(),
           Text('¿CÓMO QUERÉS EMPEZAR?', style: monoLabel()),
           const SizedBox(height: 8),
           PlanChoices(navigate: open),
@@ -81,6 +84,75 @@ class EmpezarScreen extends ConsumerWidget {
                 style: sans(14, w: FontWeight.w600, color: RamasColors.inkSoft),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tarjeta opcional "Conectá tu belo" (se puede saltar; queda en el menú).
+class _BeloOffer extends ConsumerWidget {
+  const _BeloOffer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(beloStatusProvider).value;
+    // Sin la integración en el servidor no se ofrece (evita un callejón sin salida).
+    if (status == null || !status.available || status.connected) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: RamasColors.violetSoft,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 10,
+            children: [
+              const Icon(Icons.link_rounded, color: RamasColors.violet),
+              Expanded(
+                child: Text(
+                  'Conectá tu belo',
+                  style: sans(16, w: FontWeight.w800, ls: -.02),
+                ),
+              ),
+              const Pill('Opcional', bg: Colors.white, fg: RamasColors.violet),
+            ],
+          ),
+          Text(
+            'Así ves tus saldos reales y tu agente te propone movimientos con tu plata '
+            'de verdad. Nada se mueve sin tu OK.',
+            style: sans(13.5, height: 1.45),
+          ),
+          Row(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () => context.push('/belo?desde=registro'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: RamasColors.violet,
+                ),
+                child: const Text('Conectar belo'),
+              ),
+              TextButton(
+                onPressed: () => context.go('/inicio'),
+                child: Text(
+                  'Más tarde',
+                  style: sans(
+                    14,
+                    w: FontWeight.w600,
+                    color: RamasColors.inkSoft,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
