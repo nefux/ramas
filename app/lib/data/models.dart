@@ -280,10 +280,14 @@ class PlanResult {
     required this.hecho,
     required this.conPlan,
     required this.scenarios,
+    this.baselineLabel = 'Lo que hiciste',
+    this.dataSource = 'Cuenta de ejemplo · jun–nov',
+    this.rateSource = 'Dólar MEP · jun–nov',
   });
   final List<String> months;
   final List<num> hecho, conPlan;
   final List<(String, num)> scenarios;
+  final String baselineLabel, dataSource, rateSource;
   List<num> get diff => [
     for (var i = 0; i < months.length; i++) conPlan[i] - hecho[i],
   ];

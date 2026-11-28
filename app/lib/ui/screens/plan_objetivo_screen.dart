@@ -100,6 +100,71 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
   return (options, warning);
 }
 
+/// Resultado de interpretar un objetivo escrito con tus palabras.
+class ParsedGoal {
+  const ParsedGoal({required this.goal, this.amount, this.months});
+  final String goal;
+  final int? amount;
+  final int? months;
+}
+
+String _stripAccents(String s) => s
+    .replaceAll('á', 'a')
+    .replaceAll('é', 'e')
+    .replaceAll('í', 'i')
+    .replaceAll('ó', 'o')
+    .replaceAll('ú', 'u')
+    .replaceAll('ñ', 'n');
+
+/// Extrae intención, monto (US$, ajustado a pasos de 250) y plazo en meses
+/// desde un objetivo en texto libre (p. ej. "juntar US$3.000 en 10 meses").
+ParsedGoal? parseGoalText(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final s = _stripAccents(trimmed.toLowerCase());
+
+  int? months;
+  final mMatch = RegExp(r'(\d+)\s*mes(?:es)?\b').firstMatch(s);
+  if (mMatch != null) {
+    months = int.tryParse(mMatch.group(1)!)?.clamp(3, 24);
+  } else {
+    final yMatch = RegExp(r'(\d+)\s*anos?\b').firstMatch(s);
+    if (yMatch != null) {
+      final y = int.tryParse(yMatch.group(1)!);
+      if (y != null) months = (y * 12).clamp(3, 24);
+    } else if (s.contains('medio ano')) {
+      months = 6;
+    }
+  }
+
+  // Quita menciones de tiempo para no confundir "12 meses" con un monto.
+  final noTime = s
+      .replaceAll(RegExp(r'\d+\s*mes(?:es)?\b'), ' ')
+      .replaceAll(RegExp(r'\d+\s*anos?\b'), ' ');
+
+  int? amount;
+  final amtMatch =
+      RegExp(r'(?:us\$|\$|usd|dolares?)\s*([\d.]+)').firstMatch(noTime) ??
+      RegExp(r'([\d.]+)\s*(?:usd|dolares?)\b').firstMatch(noTime) ??
+      RegExp(r'\b(\d[\d.]{2,})\b').firstMatch(noTime);
+  if (amtMatch != null) {
+    final digits = amtMatch.group(1)!.replaceAll('.', '');
+    final rawAmt = int.tryParse(digits);
+    if (rawAmt != null && rawAmt >= 100) {
+      amount = ((rawAmt / 250).round() * 250).clamp(500, 10000);
+    }
+  }
+
+  final goal =
+      (s.contains('dolar') || s.contains('proteg') || s.contains('devalua'))
+      ? 'Protegerme del dólar'
+      : (s.contains('emergencia') || s.contains('colchon'))
+      ? 'Fondo de emergencia'
+      : trimmed;
+
+  return ParsedGoal(goal: goal, amount: amount, months: months);
+}
+
 /// `/plan/objetivo`: elegís para qué juntar, cuánto y para cuándo; la app propone ramas.
 class PlanObjetivoScreen extends ConsumerStatefulWidget {
   const PlanObjetivoScreen({super.key});
@@ -108,9 +173,36 @@ class PlanObjetivoScreen extends ConsumerStatefulWidget {
 }
 
 class _State extends ConsumerState<PlanObjetivoScreen> {
+  final _custom = TextEditingController();
   String _goal = _goals.first.$2;
   num _amount = 2500;
   int _months = 8;
+  bool _hasCustomGoal = false;
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  void _onCustomChanged(String text, Profile p) {
+    final parsed = parseGoalText(text);
+    setState(() {
+      if (parsed == null) {
+        _hasCustomGoal = false;
+        if (!_goals.any((g) => g.$2 == _goal)) _goal = _goals.first.$2;
+        return;
+      }
+      _hasCustomGoal = true;
+      _goal = parsed.goal;
+      if (parsed.amount != null) {
+        _amount = parsed.amount!;
+      } else if (parsed.goal == 'Fondo de emergencia' && p.spend > 0) {
+        _amount = ((p.spend * 3 / 250).round() * 250).clamp(500, 10000);
+      }
+      if (parsed.months != null) _months = parsed.months!;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,14 +248,16 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     avatar: Icon(
                       icon,
                       size: 16,
-                      color: _goal == g
+                      color: !_hasCustomGoal && _goal == g
                           ? RamasColors.cream
                           : RamasColors.violet,
                     ),
                     label: Text(g),
-                    selected: _goal == g,
+                    selected: !_hasCustomGoal && _goal == g,
                     showCheckmark: false,
                     onSelected: (_) => setState(() {
+                      _custom.clear();
+                      _hasCustomGoal = false;
                       _goal = g;
                       // Fondo de emergencia: unos 3 meses de gastos, redondeado.
                       if (g == 'Fondo de emergencia' && p.spend > 0) {
@@ -180,11 +274,60 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     labelStyle: sans(
                       13,
                       w: FontWeight.w600,
-                      color: _goal == g ? RamasColors.cream : RamasColors.ink,
+                      color: !_hasCustomGoal && _goal == g
+                          ? RamasColors.cream
+                          : RamasColors.ink,
                     ),
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            Text('O CONTALO CON TUS PALABRAS', style: monoLabel()),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _custom,
+              maxLength: 120,
+              textInputAction: TextInputAction.done,
+              onChanged: (v) => _onCustomChanged(v, p),
+              style: sans(15),
+              decoration: InputDecoration(
+                hintText: 'Ej.: juntar US\$3.000 en 10 meses para un viaje',
+                hintStyle: sans(14.5, color: RamasColors.inkSoft),
+                counterText: '',
+                filled: true,
+                fillColor: RamasColors.card,
+                suffixIcon: _hasCustomGoal
+                    ? IconButton(
+                        tooltip: 'Limpiar objetivo',
+                        onPressed: () {
+                          _custom.clear();
+                          _onCustomChanged('', p);
+                        },
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: RamasColors.inkSoft,
+                        ),
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(RamasRadius.s),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            if (_hasCustomGoal)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Usamos ${money(_amount)} en $_months meses · ajustá abajo si querés.',
+                  style: sans(
+                    12.5,
+                    w: FontWeight.w600,
+                    color: RamasColors.violet,
+                  ),
+                ),
+              ),
             const SizedBox(height: 14),
             _Slider(
               'Cuánto querés juntar',
@@ -283,8 +426,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               ),
             const SizedBox(height: 6),
             Text(
-              'Cuentas hechas con tus movimientos. No es una recomendación: vos elegís la rama. '
-              'Pronto vas a poder contar tu objetivo con tus palabras.',
+              'Cuentas hechas con tus movimientos. No es una recomendación: vos elegís la rama.',
               style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
             ),
           ],
