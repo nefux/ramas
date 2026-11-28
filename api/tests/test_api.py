@@ -125,12 +125,14 @@ async def test_interpret_fallback_all_kinds_and_ambiguous() -> None:
     client, _, headers = _build_env()
     cases = [
         ("Guardar el 30 % de lo que cobro en dólares", "save_pct", 30),
+        ("Guardar el 18 % de lo que cobro", "save_pct", 20),
         ("Guardar US$200 de cada cobro", "save_fixed", 200),
         ("Poner a rendir lo que no use en 10 días", "yield_idle", 10),
         ("Pasar a pesos si el dólar baja de 1.250", "convert_on_rate", 1250),
-        ("Comprar dólares si el dólar baja de 1220", "buy_on_rate", 1220),
+        ("Comprar dólares si el dólar baja de 1236", "buy_on_rate", 1240),
         ("Comprar US$150 todos los meses", "buy_monthly", 150),
         ("Guardar el 25 % hasta juntar US$3.000", "save_goal", 25),
+        ("Guardar el 22 % hasta juntar US$1.800", "save_goal", 20),
     ]
     async with client:
         for text, expected_kind, expected_value in cases:
