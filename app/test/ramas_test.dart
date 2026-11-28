@@ -66,7 +66,11 @@ void main() {
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/planes');
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Crear rama desde acá'));
+      await t.dragUntilVisible(
+        find.text('Crear rama desde acá'),
+        find.byType(ListView).first,
+        const Offset(0, -200),
+      );
       await t.pumpAndSettle();
       await t.tap(find.text('Crear rama desde acá'));
       await t.pumpAndSettle();
