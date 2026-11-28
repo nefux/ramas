@@ -14,6 +14,8 @@ import '../components/brand.dart';
 import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/motion.dart';
+import '../components/onboarding.dart';
+import '../../state/seen.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
@@ -32,6 +34,13 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
   late final List<PlanRule> _others = widget.compare.take(2).toList();
   bool _activating = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Primeros pasos: ya probó un plan.
+    Future.microtask(() => ref.read(seenProvider.notifier).mark(Seen.stepPlan));
+  }
+
   PlanRule get rule => widget.rule;
 
   Future<void> _activate() async {
@@ -48,7 +57,10 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
     );
     if (!mounted) return;
     setState(() => _activating = false);
-    if (ok) router.go('/planes');
+    if (ok) {
+      await ref.read(seenProvider.notifier).mark(Seen.stepActivar);
+      router.go('/planes');
+    }
   }
 
   Future<void> _addBranch() async {
@@ -198,20 +210,28 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
             // detalle mes a mes y los escenarios a la derecha.
             AdaptiveColumns(
               primary: [
+                const TipCard(
+                  Seen.tipResultado,
+                  '**Cómo leer esto:** la línea violeta es tu plata con este plan; '
+                  'la ocre, lo que hiciste de verdad. La diferencia es lo que habrías ganado o perdido.',
+                  icon: Icons.insights_rounded,
+                ),
                 const _Title('Comparación', 'Tu plata, mes a mes'),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 16,
                   runSpacing: 6,
                   children: [
-                    const LegendDot(RamasColors.ochre, 'Lo que hiciste'),
+                    LegendDot(RamasColors.ochre, r.baselineLabel),
                     LegendDot(RamasColors.violet, shortName(rule)),
                     for (final (o, _, c) in others) LegendDot(c, shortName(o)),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Tocá la gráfica para ver cada mes.',
+                  context.usesMouse
+                      ? 'Pasá el mouse por la gráfica para ver cada mes.'
+                      : 'Tocá la gráfica para ver cada mes.',
                   style: sans(13, color: RamasColors.inkSoft),
                 ),
                 const SizedBox(height: 12),
@@ -220,7 +240,7 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                   child: Semantics(
                     label:
                         'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
-                        'lo que hiciste terminó en ${money(r.hecho.last)}.',
+                        '${r.baselineLabel.toLowerCase()} terminó en ${money(r.hecho.last)}.',
                     child: PlanLineChart(
                       r,
                       others: [
@@ -286,7 +306,7 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                   ),
                 ),
                 Text(
-                  'Simulación con datos de ejemplo · cotización dólar–peso de jun a nov. '
+                  '${r.dataSource} · ${r.rateSource}. '
                   'El pasado no garantiza el futuro. No es una recomendación de inversión.',
                   style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
                 ),

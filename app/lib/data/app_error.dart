@@ -29,11 +29,26 @@ enum AppErrorKind {
 
 /// Error con un mensaje listo para mostrar, en el mismo tono que la app.
 class AppError implements Exception {
-  const AppError(this.message, {this.kind = AppErrorKind.unknown, this.status});
+  const AppError(
+    this.message, {
+    this.kind = AppErrorKind.unknown,
+    this.status,
+    this.code,
+    this.link,
+  });
 
   final String message;
   final AppErrorKind kind;
   final int? status;
+
+  /// `status` que manda el backend en el cuerpo (p. ej. `awaiting_approval`).
+  final String? code;
+
+  /// Link para seguir afuera (p. ej. aprobar la operación en belo).
+  final String? link;
+
+  /// belo pide aprobar la operación en su app (biometría/PIN).
+  bool get awaitingBelo => code == 'awaiting_approval';
 
   /// Vale la pena reintentar solo (sin que el usuario cambie nada).
   bool get retryable =>
@@ -108,7 +123,16 @@ class AppError implements Exception {
         'Tuvimos un problema en el servidor. Probá en unos segundos.',
       _ => 'Algo salió mal. Probá de nuevo en unos segundos.',
     };
-    return AppError(detail ?? fallback, kind: kind, status: status);
+    final body = res.data;
+    String? str(String k) =>
+        body is Map && body[k] is String ? body[k] as String : null;
+    return AppError(
+      detail ?? fallback,
+      kind: kind,
+      status: status,
+      code: str('status'),
+      link: str('approval_url'),
+    );
   }
 
   /// El backend responde `{"detail": "..."}` (o `message`) ya en lenguaje simple.

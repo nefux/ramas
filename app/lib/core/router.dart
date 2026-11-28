@@ -2,6 +2,9 @@ import 'package:go_router/go_router.dart';
 
 import '../data/models.dart';
 import '../ui/screens/aprobar_screen.dart';
+import '../ui/screens/auth_screen.dart';
+import '../ui/screens/belo_screen.dart';
+import '../ui/screens/empezar_screen.dart';
 import '../ui/screens/historial_screen.dart';
 import '../ui/screens/inicio_screen.dart';
 import '../ui/screens/plan_entendido_screen.dart';
@@ -17,6 +20,23 @@ import '../ui/screens/welcome_screen.dart';
 final router = GoRouter(
   routes: [
     GoRoute(path: '/', builder: (_, _) => const WelcomeScreen()),
+    GoRoute(
+      path: '/registro',
+      builder: (_, _) => const AuthScreen(register: true),
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (_, _) => const AuthScreen(register: false),
+    ),
+    GoRoute(path: '/empezar', builder: (_, _) => const EmpezarScreen()),
+    GoRoute(
+      path: '/belo',
+      builder: (_, s) => BeloScreen(
+        from: s.uri.queryParameters['desde'],
+        estado: s.uri.queryParameters['estado'],
+        motivo: s.uri.queryParameters['motivo'],
+      ),
+    ),
     GoRoute(path: '/plan/nuevo', builder: (_, _) => const PlanNuevoScreen()),
     // Sin `extra` (link directo o recarga) se usa el ejemplo de la demo.
     GoRoute(
@@ -43,7 +63,7 @@ final router = GoRouter(
         (final PlanRule r, final String why, 'sugerido') => PlanRamaScreen(
           r,
           from: 'sugerido',
-          pill: 'Sugerido para vos',
+          pill: 'Paso 2 de 3 · Sugerido para vos',
           title: 'Estos son los números',
           subtitle: why,
         ),
@@ -51,7 +71,7 @@ final router = GoRouter(
           PlanRamaScreen(
             r,
             from: 'personalizado',
-            pill: 'Personalizá tu plan',
+            pill: 'Paso 2 de 3 · Tus números',
             title: 'Poné tus números',
             subtitle: what,
             compareOnEdit: false,
@@ -64,10 +84,8 @@ final router = GoRouter(
       path: '/plan/sugeridos',
       builder: (_, _) => const PlanSugeridosScreen(),
     ),
-    GoRoute(
-      path: '/plan/personalizar',
-      builder: (_, _) => const PlanPersonalizarScreen(),
-    ),
+    // Personalizar ahora vive dentro de "Ya sé lo que quiero" (/plan/nuevo).
+    GoRoute(path: '/plan/personalizar', redirect: (_, _) => '/plan/nuevo'),
     GoRoute(
       path: '/plan/objetivo',
       builder: (_, _) => const PlanObjetivoScreen(),

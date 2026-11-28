@@ -12,11 +12,27 @@ class Account {
     required this.dolares,
     required this.rendimiento,
     this.rate = 1280,
+    this.mode = 'demo',
+    this.username,
+    this.belotag,
   });
   final num pesos, dolares, rendimiento;
 
   /// Cotización: pesos por dólar.
   final num rate;
+
+  /// `demo` (cuenta de ejemplo, con simulador) o `live` (cuenta registrada:
+  /// arranca en \$0, sin plan, y el simulador no está disponible).
+  final String mode;
+  final String? username;
+
+  /// `@usuario` de belo cuando la cuenta está conectada.
+  final String? belotag;
+
+  /// Modos: `demo` (cuenta de ejemplo, única con simulador), `live`
+  /// (registrada, sin belo) y `belo` (conectada a la cuenta real de belo).
+  bool get isDemo => mode == 'demo';
+  bool get isBelo => mode == 'belo';
   num get total => pesos + dolares + rendimiento;
 
   Account add({
@@ -29,6 +45,9 @@ class Account {
     dolares: this.dolares + dolares,
     rendimiento: this.rendimiento + rendimiento,
     rate: rate ?? this.rate,
+    mode: mode,
+    username: username,
+    belotag: belotag,
   );
 }
 
@@ -170,6 +189,9 @@ class Profile {
 
   /// Gasto mensual promedio (US$).
   final num spend;
+
+  /// Hay cobros para hacer cuentas (una cuenta nueva arranca sin movimientos).
+  bool get hasIncome => income > 0;
 }
 
 class ActivePlan {
@@ -266,10 +288,14 @@ class PlanResult {
     required this.hecho,
     required this.conPlan,
     required this.scenarios,
+    this.baselineLabel = 'Lo que hiciste',
+    this.dataSource = 'Cuenta de ejemplo · jun–nov',
+    this.rateSource = 'Dólar MEP · jun–nov',
   });
   final List<String> months;
   final List<num> hecho, conPlan;
   final List<(String, num)> scenarios;
+  final String baselineLabel, dataSource, rateSource;
   List<num> get diff => [
     for (var i = 0; i < months.length; i++) conPlan[i] - hecho[i],
   ];
@@ -279,4 +305,44 @@ class PlanResult {
       diff[i] - (i == 0 ? 0 : diff[i - 1]),
   ];
   num get ganancia => diff.last;
+}
+
+/// Estado de la conexión con belo (`GET /api/belo/status`).
+class BeloStatus {
+  const BeloStatus({
+    required this.available,
+    this.connected = false,
+    this.hasTokens = false,
+    this.belotag,
+  });
+
+  /// El backend tiene la integración con belo (si no, el botón queda "pronto").
+  const BeloStatus.unavailable() : this(available: false);
+
+  final bool available;
+  final bool connected;
+
+  /// Ya autorizó en belo: se puede conectar sin abrir el navegador.
+  final bool hasTokens;
+  final String? belotag;
+}
+
+/// Qué consultó el agente para responder ("12 monedas consultadas").
+typedef AgentTool = (String tool, bool ok, String summary);
+
+/// Respuesta del agente (`POST /api/agent/ask`).
+class AgentReply {
+  const AgentReply(this.reply, {this.agentUsed = false, this.tools = const []});
+  final String reply;
+
+  /// false = respondió con un resumen armado sin IA (igual con datos reales).
+  final bool agentUsed;
+  final List<AgentTool> tools;
+}
+
+/// Resultado de sincronizar con belo (`POST /api/belo/sync`).
+class BeloSync {
+  const BeloSync(this.message, {this.proposalsCreated = 0});
+  final String message;
+  final int proposalsCreated;
 }

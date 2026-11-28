@@ -13,7 +13,9 @@ import '../components/brand.dart';
 import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/motion.dart';
+import '../components/onboarding.dart';
 import '../components/option_row.dart';
+import '../../state/seen.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 import 'plan_opciones_screen.dart';
@@ -25,10 +27,12 @@ class PlanesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final planAsync = ref.watch(planProvider);
     final plan = planAsync.value;
-    final r = plan == null
+    final planRes = plan == null
         ? null
-        : ref.watch(planResultProvider(plan.rule)).value;
-    final past = ref.watch(pastPlansProvider).value ?? const <PlanVersion>[];
+        : ref.watch(planResultProvider(plan.rule));
+    final r = planRes?.value;
+    final pastAsync = ref.watch(pastPlansProvider);
+    final past = pastAsync.value ?? const <PlanVersion>[];
     return RamasScaffold(
       wide: true,
       // Escritorio: cómo le fue al plan en cifras y la historia de tus ramas.
@@ -66,7 +70,12 @@ class PlanesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 28),
           ],
-          if (plan != null || past.isNotEmpty)
+          if (planAsync.isLoading && !planAsync.hasValue)
+            const DeskSection(
+              'TU HISTORIA DE RAMAS',
+              child: SkeletonBox(height: 90, onViolet: true),
+            )
+          else if (plan != null || past.isNotEmpty)
             DeskSection(
               'TU HISTORIA DE RAMAS',
               child: DeskTimeline([
@@ -83,7 +92,7 @@ class PlanesScreen extends ConsumerWidget {
                 for (final v in past)
                   DeskStep(
                     v.rule.title,
-                    sub: '${v.since} – ${v.until} · tocá para comparar',
+                    sub: '${v.since} – ${v.until} · clic para comparar',
                     done: true,
                     onTap: () => context.push(
                       '/plan/resultado',
@@ -102,7 +111,14 @@ class PlanesScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
-                child: plan == null
+                child: planAsync.isLoading && !planAsync.hasValue
+                    ? const SkeletonBox(
+                        width: 100,
+                        height: 26,
+                        onViolet: true,
+                        radius: 99,
+                      )
+                    : plan == null
                     ? const Pill('Sin plan')
                     : plan.paused
                     ? const Pill(
@@ -129,9 +145,13 @@ class PlanesScreen extends ConsumerWidget {
                       : 'No pudimos ver tu plan'),
               style: h3(size: 26),
             ),
-          if (plan == null && !planAsync.isLoading)
+          if (planAsync.isLoading && !planAsync.hasValue)
+            const SkeletonBox(width: 190, height: 14, onViolet: true)
+          else if (plan == null)
             Text(
-              'Escribí cómo querés cuidar tu plata y mirá qué habría pasado.',
+              planAsync.hasValue
+                  ? 'Escribí cómo querés cuidar tu plata y mirá qué habría pasado.'
+                  : 'Probá de nuevo en unos segundos.',
               style: sans(13.5, color: RamasColors.onViolet),
             )
           else
@@ -146,7 +166,16 @@ class PlanesScreen extends ConsumerWidget {
                       SizedBox(
                         height: 48,
                         child: r == null
-                            ? null
+                            ? ((planRes?.isLoading ?? false)
+                                  ? const Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SkeletonBox(
+                                        width: 140,
+                                        height: 42,
+                                        onViolet: true,
+                                      ),
+                                    )
+                                  : null)
                             : CountUp(
                                 r.ganancia,
                                 signed: true,
@@ -219,6 +248,12 @@ class _PlanBodyState extends ConsumerState<_PlanBody> {
           primaryFlex: 1,
           secondaryFlex: 1,
           primary: [
+            const TipCard(
+              Seen.tipRamas,
+              '**¿Qué es una rama?** Una variante de tu plan: cambiás un número, '
+              'la probás aparte y la comparás con la original antes de activarla.',
+              icon: Icons.call_split_rounded,
+            ),
             if (plan.paused)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
@@ -278,7 +313,7 @@ class _PlanBodyState extends ConsumerState<_PlanBody> {
             OptionRow(
               Icons.add_rounded,
               'Crear otro plan',
-              'Sugerido por nosotros o personalizado por vos',
+              'Con tus palabras, con un objetivo o con sugerencias',
               onTap: () => showPlanChooser(context),
             ),
             OptionRow(
@@ -386,17 +421,25 @@ class _PastBranches extends ConsumerWidget {
   }
 }
 
-class _NoPlan extends StatelessWidget {
+class _NoPlan extends ConsumerWidget {
   const _NoPlan();
   @override
-  Widget build(BuildContext context) => ListView(
-    children: [
-      const EmptyState(
-        'Sin plan, tu agente no propone nada. Probá uno: no se mueve plata.',
-      ),
-      const PlanChoices(),
-      const SizedBox(height: 22),
-      const _PastBranches(),
-    ],
+  Widget build(BuildContext context, WidgetRef ref) => RefreshIndicator(
+    color: RamasColors.violet,
+    onRefresh: () async {
+      refreshAll(ref);
+      await ref.read(planProvider.future).catchError((_) => null);
+    },
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: const [
+        EmptyState(
+          'Sin plan, tu agente no propone nada. Probá uno: no se mueve plata.',
+        ),
+        PlanChoices(),
+        SizedBox(height: 22),
+        _PastBranches(),
+      ],
+    ),
   );
 }

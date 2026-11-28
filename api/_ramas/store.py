@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import httpx
 from fastapi import HTTPException, status
 
+from . import secrets_box
 from .config import Settings
 from .engine import (
     DEMO_RULE,
@@ -81,6 +82,7 @@ def _rule_from_plan_row(row: dict[str, Any]) -> PlanRule:
 class Store(Protocol):
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]: ...
     async def get_account(self, user_id: str) -> dict[str, Any] | None: ...
+    async def is_username_taken(self, username: str) -> bool: ...
     async def update_account(self, user_id: str, patch: dict[str, Any]) -> dict[str, Any]: ...
 
     async def get_active_plan_row(self, user_id: str) -> dict[str, Any] | None: ...
@@ -150,6 +152,8 @@ class SupabaseStore:
             )
         self._rest_url = f"{settings.supabase_url.rstrip('/')}/rest/v1"
         key = settings.supabase_service_role_key
+        # Clave para cifrar los tokens de belo (ver secrets_box.py).
+        self._token_key = secrets_box.key_material(settings.belo_token_key, key)
         self._headers = {
             "apikey": key,
             "Content-Type": "application/json",
@@ -196,6 +200,14 @@ class SupabaseStore:
             params={"user_id": f"eq.{user_id}", "select": "*"},
         )
         return rows[0] if rows else None
+
+    async def is_username_taken(self, username: str) -> bool:
+        rows = await self._req(
+            "GET",
+            "accounts",
+            params={"username": f"eq.{username.lower()}", "select": "user_id", "limit": "1"},
+        )
+        return bool(rows)
 
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]:
         existing = await self.get_account(user_id)
@@ -515,10 +527,10 @@ class SupabaseStore:
             "belo_connections",
             params={"user_id": f"eq.{user_id}", "select": "*"},
         )
-        return rows[0] if rows else None
+        return secrets_box.decrypt_row(rows[0], self._token_key) if rows else None
 
     async def save_belo_connection(self, user_id: str, data: dict[str, Any]) -> None:
-        payload = {"user_id": user_id, **data}
+        payload = secrets_box.encrypt_row({"user_id": user_id, **data}, self._token_key)
         await self._optional_req(
             "POST",
             "belo_connections",
@@ -583,6 +595,35 @@ class InMemoryStore:
     async def get_account(self, user_id: str) -> dict[str, Any] | None:
         acc = self.accounts.get(user_id)
         return dict(acc) if acc else None
+
+    async def is_username_taken(self, username: str) -> bool:
+        target = username.lower()
+        return any(
+            (acc.get("username") or "").lower() == target
+            for acc in self.accounts.values()
+        )
+
+    def create_registered_account(self, user_id: str, username: str) -> dict[str, Any]:
+        """Simula el trigger de Postgres para usuarios registrados (cuenta limpia en $0)."""
+        acc = {
+            "user_id": user_id,
+            "username": username.lower(),
+            "pesos": 0.0,
+            "dolares": 0.0,
+            "rendimiento": 0.0,
+            "rate": 1280.0,
+            "mode": "live",
+            "belotag": None,
+            "income": 0.0,
+            "income_every": "una vez por mes",
+            "spend": 0.0,
+            "goal_saved": 0.0,
+        }
+        self.accounts[user_id] = acc
+        self.plans.setdefault(user_id, [])
+        self.proposals.setdefault(user_id, [])
+        self.history.setdefault(user_id, [])
+        return dict(acc)
 
     async def ensure_seeded(self, user_id: str) -> dict[str, Any]:
         if user_id in self.accounts:

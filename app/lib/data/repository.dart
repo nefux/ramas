@@ -1,4 +1,5 @@
 import '../core/money.dart';
+import 'app_error.dart';
 import 'models.dart';
 import 'plan_parser.dart';
 
@@ -30,7 +31,32 @@ abstract class Repository {
   Future<String> income(num amountUsd);
   Future<String> rateChange(double pct);
   Future<String> tick(int days);
+
+  // --- belo (docs/belo-guide.md) ---
+
+  /// Estado de la conexión. Si el backend no tiene belo: [BeloStatus.unavailable].
+  Future<BeloStatus> beloStatus();
+
+  /// Link para autorizar Ramas en belo (se abre en el navegador).
+  Future<String> beloAuthUrl();
+
+  /// Pasa la cuenta a modo belo (necesita haber autorizado antes).
+  Future<void> beloConnect({String? belotag});
+
+  /// Trae saldos reales de belo, evalúa el plan y crea propuestas si toca.
+  Future<BeloSync> beloSync();
+
+  Future<void> beloDisconnect();
+
+  /// Pregunta en lenguaje natural sobre tu cuenta.
+  Future<AgentReply> askAgent(String question);
 }
+
+/// Error de belo cuando no hay servidor (cuenta de ejemplo local).
+const _noBelo = AppError(
+  'Conectar belo necesita conexión con el servidor. Probá más tarde.',
+  kind: AppErrorKind.offline,
+);
 
 /// Datos de ejemplo de los últimos 6 meses (cobro de $1.200 el día 3).
 const _months = ['jun', 'jul', 'ago', 'sep', 'oct', 'nov'];
@@ -573,4 +599,17 @@ class DemoRepository implements Repository {
     }
     return 'Pasaron $days días: ${notes.isEmpty ? 'nada nuevo' : notes.join(', ')}.';
   }
+
+  @override
+  Future<BeloStatus> beloStatus() async => const BeloStatus.unavailable();
+  @override
+  Future<String> beloAuthUrl() => Future.error(_noBelo);
+  @override
+  Future<void> beloConnect({String? belotag}) => Future.error(_noBelo);
+  @override
+  Future<BeloSync> beloSync() => Future.error(_noBelo);
+  @override
+  Future<void> beloDisconnect() => Future.error(_noBelo);
+  @override
+  Future<AgentReply> askAgent(String question) => Future.error(_noBelo);
 }

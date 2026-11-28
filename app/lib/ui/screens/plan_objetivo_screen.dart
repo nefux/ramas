@@ -32,10 +32,43 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
   Profile p,
 ) {
   final perMonth = amount / months;
+  final buy = ((perMonth / 10).ceil() * 10).clamp(10, 1000);
+  final below = p.rate > 0 ? ((p.rate * .97) / 10).round() * 10 : 1250;
+  final buyMonths = (amount / buy).ceil();
+
+  if (!p.hasIncome) {
+    const pct = 20;
+    return (
+      [
+        (
+          'Págate primero hasta la meta',
+          'Guardás el $pct % de cada cobro que llegue hasta juntar ${money(amount)}.',
+          PlanRule(kind: RuleKind.saveGoal, value: pct, goal: amount),
+        ),
+        (
+          'Compra periódica',
+          'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
+          PlanRule(kind: RuleKind.buyMonthly, value: buy),
+        ),
+        goal == 'Protegerme del dólar'
+            ? (
+                'Comprar si el dólar baja',
+                'Solo comprás cuando baja de ${dots(below)}. Puede tardar más: compará antes de elegir.',
+                PlanRule(kind: RuleKind.buyOnRate, value: below),
+              )
+            : (
+                'Págate primero, sin tope',
+                'Guardás el $pct % de cada cobro y seguís después de la meta.',
+                const PlanRule(kind: RuleKind.savePct, value: pct),
+              ),
+      ],
+      null,
+    );
+  }
+
   final pct = ((perMonth / p.income * 100 / 5).ceil() * 5).clamp(5, 80);
   final saved = p.income * pct / 100;
-  final reachIn = (amount / saved).ceil();
-  final buy = (perMonth / 10).ceil() * 10;
+  final reachIn = saved > 0 ? (amount / saved).ceil() : months;
   final options = <GoalOption>[
     (
       'Págate primero hasta la meta',
@@ -44,7 +77,7 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
     ),
     (
       'Compra periódica',
-      'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en ${(amount / buy).ceil()} meses.',
+      'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
       PlanRule(kind: RuleKind.buyMonthly, value: buy),
     ),
     goal == 'Protegerme del dólar'
@@ -67,6 +100,71 @@ typedef GoalOption = (String name, String detail, PlanRule rule);
   return (options, warning);
 }
 
+/// Resultado de interpretar un objetivo escrito con tus palabras.
+class ParsedGoal {
+  const ParsedGoal({required this.goal, this.amount, this.months});
+  final String goal;
+  final int? amount;
+  final int? months;
+}
+
+String _stripAccents(String s) => s
+    .replaceAll('á', 'a')
+    .replaceAll('é', 'e')
+    .replaceAll('í', 'i')
+    .replaceAll('ó', 'o')
+    .replaceAll('ú', 'u')
+    .replaceAll('ñ', 'n');
+
+/// Extrae intención, monto (US$, ajustado a pasos de 250) y plazo en meses
+/// desde un objetivo en texto libre (p. ej. "juntar US$3.000 en 10 meses").
+ParsedGoal? parseGoalText(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final s = _stripAccents(trimmed.toLowerCase());
+
+  int? months;
+  final mMatch = RegExp(r'(\d+)\s*mes(?:es)?\b').firstMatch(s);
+  if (mMatch != null) {
+    months = int.tryParse(mMatch.group(1)!)?.clamp(3, 24);
+  } else {
+    final yMatch = RegExp(r'(\d+)\s*anos?\b').firstMatch(s);
+    if (yMatch != null) {
+      final y = int.tryParse(yMatch.group(1)!);
+      if (y != null) months = (y * 12).clamp(3, 24);
+    } else if (s.contains('medio ano')) {
+      months = 6;
+    }
+  }
+
+  // Quita menciones de tiempo para no confundir "12 meses" con un monto.
+  final noTime = s
+      .replaceAll(RegExp(r'\d+\s*mes(?:es)?\b'), ' ')
+      .replaceAll(RegExp(r'\d+\s*anos?\b'), ' ');
+
+  int? amount;
+  final amtMatch =
+      RegExp(r'(?:us\$|\$|usd|dolares?)\s*([\d.]+)').firstMatch(noTime) ??
+      RegExp(r'([\d.]+)\s*(?:usd|dolares?)\b').firstMatch(noTime) ??
+      RegExp(r'\b(\d[\d.]{2,})\b').firstMatch(noTime);
+  if (amtMatch != null) {
+    final digits = amtMatch.group(1)!.replaceAll('.', '');
+    final rawAmt = int.tryParse(digits);
+    if (rawAmt != null && rawAmt >= 100) {
+      amount = ((rawAmt / 250).round() * 250).clamp(500, 10000);
+    }
+  }
+
+  final goal =
+      (s.contains('dolar') || s.contains('proteg') || s.contains('devalua'))
+      ? 'Protegerme del dólar'
+      : (s.contains('emergencia') || s.contains('colchon'))
+      ? 'Fondo de emergencia'
+      : trimmed;
+
+  return ParsedGoal(goal: goal, amount: amount, months: months);
+}
+
 /// `/plan/objetivo`: elegís para qué juntar, cuánto y para cuándo; la app propone ramas.
 class PlanObjetivoScreen extends ConsumerStatefulWidget {
   const PlanObjetivoScreen({super.key});
@@ -75,9 +173,36 @@ class PlanObjetivoScreen extends ConsumerStatefulWidget {
 }
 
 class _State extends ConsumerState<PlanObjetivoScreen> {
+  final _custom = TextEditingController();
   String _goal = _goals.first.$2;
   num _amount = 2500;
   int _months = 8;
+  bool _hasCustomGoal = false;
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  void _onCustomChanged(String text, Profile p) {
+    final parsed = parseGoalText(text);
+    setState(() {
+      if (parsed == null) {
+        _hasCustomGoal = false;
+        if (!_goals.any((g) => g.$2 == _goal)) _goal = _goals.first.$2;
+        return;
+      }
+      _hasCustomGoal = true;
+      _goal = parsed.goal;
+      if (parsed.amount != null) {
+        _amount = parsed.amount!;
+      } else if (parsed.goal == 'Fondo de emergencia' && p.spend > 0) {
+        _amount = ((p.spend * 3 / 250).round() * 250).clamp(500, 10000);
+      }
+      if (parsed.months != null) _months = parsed.months!;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +218,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          const Pill('Armar con mi objetivo'),
+          const Pill('Paso 1 de 3 · Tu objetivo'),
           Text('¿Para qué querés juntar plata?', style: h3()),
           Text(
             'Hacemos las cuentas con tus cobros y te mostramos caminos. Vos elegís.',
@@ -123,18 +248,23 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     avatar: Icon(
                       icon,
                       size: 16,
-                      color: _goal == g
+                      color: !_hasCustomGoal && _goal == g
                           ? RamasColors.cream
                           : RamasColors.violet,
                     ),
                     label: Text(g),
-                    selected: _goal == g,
+                    selected: !_hasCustomGoal && _goal == g,
                     showCheckmark: false,
                     onSelected: (_) => setState(() {
+                      _custom.clear();
+                      _hasCustomGoal = false;
                       _goal = g;
                       // Fondo de emergencia: unos 3 meses de gastos, redondeado.
-                      if (g == 'Fondo de emergencia') {
-                        _amount = (p.spend * 3 / 250).round() * 250;
+                      if (g == 'Fondo de emergencia' && p.spend > 0) {
+                        _amount = ((p.spend * 3 / 250).round() * 250).clamp(
+                          500,
+                          10000,
+                        );
                       }
                     }),
                     shape: const StadiumBorder(),
@@ -144,11 +274,60 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     labelStyle: sans(
                       13,
                       w: FontWeight.w600,
-                      color: _goal == g ? RamasColors.cream : RamasColors.ink,
+                      color: !_hasCustomGoal && _goal == g
+                          ? RamasColors.cream
+                          : RamasColors.ink,
                     ),
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            Text('O CONTALO CON TUS PALABRAS', style: monoLabel()),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _custom,
+              maxLength: 120,
+              textInputAction: TextInputAction.done,
+              onChanged: (v) => _onCustomChanged(v, p),
+              style: sans(15),
+              decoration: InputDecoration(
+                hintText: 'Ej.: juntar US\$3.000 en 10 meses para un viaje',
+                hintStyle: sans(14.5, color: RamasColors.inkSoft),
+                counterText: '',
+                filled: true,
+                fillColor: RamasColors.card,
+                suffixIcon: _hasCustomGoal
+                    ? IconButton(
+                        tooltip: 'Limpiar objetivo',
+                        onPressed: () {
+                          _custom.clear();
+                          _onCustomChanged('', p);
+                        },
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: RamasColors.inkSoft,
+                        ),
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(RamasRadius.s),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            if (_hasCustomGoal)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Usamos ${money(_amount)} en $_months meses · ajustá abajo si querés.',
+                  style: sans(
+                    12.5,
+                    w: FontWeight.w600,
+                    color: RamasColors.violet,
+                  ),
+                ),
+              ),
             const SizedBox(height: 14),
             _Slider(
               'Cuánto querés juntar',
@@ -176,8 +355,10 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
-                'Con tus movimientos: cobrás ${money(p.income)} ${p.incomeEvery} y gastás unos '
-                '${money(p.spend)} por mes.',
+                p.hasIncome
+                    ? 'Con tus movimientos: cobrás ${money(p.income)} ${p.incomeEvery} y gastás unos '
+                          '${money(p.spend)} por mes.'
+                    : 'Todavía no tenés cobros registrados. Armamos opciones de partida para tu meta; cuando lleguen movimientos ajustás a tu ritmo.',
                 style: sans(13.5, height: 1.4),
               ),
             ),
@@ -245,8 +426,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               ),
             const SizedBox(height: 6),
             Text(
-              'Cuentas hechas con tus movimientos. No es una recomendación: vos elegís la rama. '
-              'Pronto vas a poder contar tu objetivo con tus palabras.',
+              'Cuentas hechas con tus movimientos. No es una recomendación: vos elegís la rama.',
               style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
             ),
           ],

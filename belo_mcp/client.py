@@ -225,17 +225,23 @@ class BeloMCPClient:
         if not registration_endpoint:
             raise RuntimeError("El servidor OAuth no soporta registro dinámico")
 
-        reg_resp = await http.post(
-            registration_endpoint,
-            json={
-                "client_name": client_name,
-                "redirect_uris": [redirect_uri],
-                "grant_types": ["authorization_code", "refresh_token"],
-                "response_types": ["code"],
-                "token_endpoint_auth_method": "none",
-            },
-        )
-        reg_resp.raise_for_status()
+        reg_payload = {
+            "client_name": client_name,
+            "redirect_uris": [redirect_uri],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        }
+        print(f"[belo-oauth] Registrando cliente con redirect_uri={redirect_uri}")
+        reg_resp = await http.post(registration_endpoint, json=reg_payload)
+        if reg_resp.status_code != 200 and reg_resp.status_code != 201:
+            body_text = reg_resp.text[:500] if reg_resp.text else "(vacío)"
+            print(
+                f"[belo-oauth] ERROR en registro dinámico: "
+                f"status={reg_resp.status_code} body={body_text} "
+                f"redirect_uri={redirect_uri}"
+            )
+            reg_resp.raise_for_status()
         client_id = reg_resp.json()["client_id"]
 
         code_verifier = _generate_code_verifier()

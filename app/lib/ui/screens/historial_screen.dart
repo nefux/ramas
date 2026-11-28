@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
@@ -168,11 +169,20 @@ class _State extends ConsumerState<HistorialScreen> {
           Row(
             spacing: 8,
             children: [
-              _Sum(money(sum(HistoryIcon.guardar)), 'guardados'),
-              _Sum(money(sum(HistoryIcon.rend), signed: true), 'rendimiento'),
+              _Sum(
+                money(sum(HistoryIcon.guardar)),
+                'guardados',
+                loading: hist.isLoading && !hist.hasValue,
+              ),
+              _Sum(
+                money(sum(HistoryIcon.rend), signed: true),
+                'rendimiento',
+                loading: hist.isLoading && !hist.hasValue,
+              ),
               _Sum(
                 '$waiting',
                 'esperando',
+                loading: pend.isLoading && !pend.hasValue,
                 onTap: waiting > 0 ? () => context.go('/aprobar') : null,
               ),
             ],
@@ -230,12 +240,18 @@ class _State extends ConsumerState<HistorialScreen> {
                 ),
               ),
               if (shown.isEmpty)
-                const EmptyState('Nada por aquí con este filtro.'),
+                EmptyState(
+                  all.isEmpty
+                      ? 'Todavía no hay movimientos. Cuando actives un plan o llegue un cobro, aparece todo acá.'
+                      : 'Nada por aquí con este filtro.',
+                ),
               if (shown.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    'Tocá un movimiento para ver por qué pasó.',
+                    context.usesMouse
+                        ? 'Hacé clic en un movimiento para ver por qué pasó.'
+                        : 'Tocá un movimiento para ver por qué pasó.',
                     style: sans(12.5, color: RamasColors.inkSoft),
                   ),
                 ),
@@ -286,9 +302,10 @@ class _State extends ConsumerState<HistorialScreen> {
 }
 
 class _Sum extends StatelessWidget {
-  const _Sum(this.value, this.label, {this.onTap});
+  const _Sum(this.value, this.label, {this.onTap, this.loading = false});
   final String value, label;
   final VoidCallback? onTap;
+  final bool loading;
   @override
   Widget build(BuildContext context) => Expanded(
     child: GestureDetector(
@@ -302,18 +319,24 @@ class _Sum extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: sans(
-                  20,
-                  w: FontWeight.w800,
-                  ls: -.04,
-                  color: RamasColors.cream,
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: SkeletonBox(width: 56, height: 22, onViolet: true),
+              )
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: sans(
+                    20,
+                    w: FontWeight.w800,
+                    ls: -.04,
+                    color: RamasColors.cream,
+                  ),
                 ),
               ),
-            ),
             Text(
               label,
               style: sans(12, color: RamasColors.cream.withValues(alpha: .85)),
@@ -416,7 +439,10 @@ class _Tile extends StatelessWidget {
                     children: [
                       if (h.amount != 0)
                         Text(
-                          h.status == HistoryStatus.done
+                          // Solo el rendimiento es plata nueva (+). Guardar o
+                          // pasar a pesos es mover tu plata: sin signo.
+                          h.status == HistoryStatus.done &&
+                                  h.icon == HistoryIcon.rend
                               ? money(h.amount, signed: true)
                               : money(h.amount),
                           style: sans(16, w: FontWeight.w800, ls: -.03),

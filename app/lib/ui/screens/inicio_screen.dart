@@ -3,16 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
+import '../../core/router.dart';
 import '../../core/money.dart';
+import '../../data/app_error.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
+import '../components/account_button.dart';
+import '../components/agent_sheet.dart';
 import '../components/brand.dart';
+import '../components/first_steps.dart';
 import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/demo_panel.dart';
-import '../components/how_it_works.dart';
+import '../components/onboarding.dart';
 import '../components/motion.dart';
 import '../components/motion_extra.dart';
 import 'plan_opciones_screen.dart';
@@ -29,6 +34,7 @@ class InicioScreen extends ConsumerWidget {
     final hidden = ref.watch(hideAmountsProvider);
     return RamasScaffold(
       wide: true,
+      brand: false, // ya tiene el logo en su cabecera
       aside: const _InicioAside(),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,12 +46,15 @@ class InicioScreen extends ConsumerWidget {
               if (!context.windowSize.hasRail) const RamasLogo(size: 28),
               const Spacer(),
               const DemoButton(),
+              const _BeloActions(),
               IconButton(
                 tooltip: 'Cómo funciona',
                 color: RamasColors.cream,
-                onPressed: () => showHowItWorks(context),
+                onPressed: () => showOnboarding(context, ref),
                 icon: const Icon(Icons.help_outline_rounded),
               ),
+              const SizedBox(width: 2),
+              const AccountButton(),
             ],
           ),
           Text(
@@ -94,16 +103,21 @@ class InicioScreen extends ConsumerWidget {
           else
             Text(
               acc.hasValue
-                  ? 'todo en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
+                  ? 'pesos + dólares + rendimiento, en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
                   : '',
               style: sans(13.5, color: RamasColors.onViolet),
             ),
         ],
       ),
       body: acc.ui(
+        loading: const Skeleton(
+          rows: [(1.0, 74.0), (1.0, 74.0), (1.0, 74.0), (1.0, 170.0)],
+        ),
         (a) => RefreshIndicator(
           color: RamasColors.violet,
           onRefresh: () async {
+            // Conectada a belo: primero traer saldos reales (y propuestas).
+            if (a.isBelo) await syncBelo(context, ref);
             refreshAll(ref);
             await ref.read(accountProvider.future).catchError((_) => a);
           },
@@ -125,6 +139,7 @@ class InicioScreen extends ConsumerWidget {
                         ),
                       ),
               ),
+              const FirstStepsCard(),
               // En pantallas anchas: armar plan a la izquierda, tu plata a la derecha.
               AdaptiveColumns(
                 breakpoint: 700,
@@ -149,7 +164,8 @@ class InicioScreen extends ConsumerWidget {
                         'Pesos',
                         a.pesos,
                         RamasColors.ochre,
-                        ars(a.pesos * a.rate),
+                        // En pesos, y cuánto es en dólares (lo que suma al total).
+                        '${ars(a.pesos * a.rate)} (${money(a.pesos)})',
                       ),
                       (
                         'Dólares',
@@ -253,11 +269,12 @@ class _InicioAside extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(planProvider).value;
-    final r = plan == null
-        ? null
-        : ref.watch(planResultProvider(plan.rule)).value;
-    final hist = ref.watch(historyProvider).value ?? const <HistoryItem>[];
+    final planAsync = ref.watch(planProvider);
+    final plan = planAsync.value;
+    final res = plan == null ? null : ref.watch(planResultProvider(plan.rule));
+    final r = res?.value;
+    final histAsync = ref.watch(historyProvider);
+    final hist = histAsync.value ?? const <HistoryItem>[];
     final hidden = ref.watch(hideAmountsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,72 +282,96 @@ class _InicioAside extends ConsumerWidget {
         DeskSection(
           'TU PLAN',
           action: DeskLink('Ver', onTap: () => context.go('/planes')),
-          child: DeskCard(
-            onTap: () => context.go('/planes'),
-            child: plan == null
-                ? Text(
-                    'Todavía no tenés un plan. Armá uno: se prueba antes y no se mueve plata.',
-                    style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        plan.paused
-                            ? 'EN PAUSA · DESDE ${plan.since.toUpperCase()}'
-                            : 'ACTIVO · DESDE ${plan.since.toUpperCase()}',
-                        style: monoLabel(
-                          color: plan.paused
-                              ? RamasColors.amber
-                              : RamasColors.lime,
-                        ),
-                      ),
-                      Text(
-                        plan.rule.title,
-                        style: sans(
-                          15,
-                          w: FontWeight.w700,
-                          ls: -.02,
-                          color: RamasColors.cream,
-                          height: 1.3,
-                        ),
-                      ),
-                      if (r != null)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+          child: planAsync.isLoading && !planAsync.hasValue
+              ? const SkeletonBox(height: 84, onViolet: true)
+              : DeskCard(
+                  onTap: () => context.go('/planes'),
+                  child: plan == null
+                      ? Text(
+                          'Todavía no tenés un plan. Armá uno: se prueba antes y no se mueve plata.',
+                          style: sans(
+                            13.5,
+                            color: RamasColors.onViolet,
+                            height: 1.4,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 6,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    money(r.ganancia, signed: true),
-                                    style: sans(
-                                      24,
-                                      w: FontWeight.w800,
-                                      ls: -.04,
-                                      color: RamasColors.lime,
-                                    ),
-                                  ),
-                                  Text(
-                                    'en 6 meses, contra lo que hiciste',
-                                    style: sans(
-                                      12.5,
-                                      color: RamasColors.onViolet,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              plan.paused
+                                  ? 'EN PAUSA · DESDE ${plan.since.toUpperCase()}'
+                                  : 'ACTIVO · DESDE ${plan.since.toUpperCase()}',
+                              style: monoLabel(
+                                color: plan.paused
+                                    ? RamasColors.amber
+                                    : RamasColors.lime,
                               ),
                             ),
-                            Sparkline(r.diff),
+                            Text(
+                              plan.rule.title,
+                              style: sans(
+                                15,
+                                w: FontWeight.w700,
+                                ls: -.02,
+                                color: RamasColors.cream,
+                                height: 1.3,
+                              ),
+                            ),
+                            if (r != null)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          money(r.ganancia, signed: true),
+                                          style: sans(
+                                            24,
+                                            w: FontWeight.w800,
+                                            ls: -.04,
+                                            color: RamasColors.lime,
+                                          ),
+                                        ),
+                                        Text(
+                                          'en 6 meses, contra lo que hiciste',
+                                          style: sans(
+                                            12.5,
+                                            color: RamasColors.onViolet,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Sparkline(r.diff),
+                                ],
+                              )
+                            else if (res?.isLoading ?? false)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: SkeletonBox(height: 44, onViolet: true),
+                              ),
                           ],
                         ),
-                    ],
-                  ),
-          ),
+                ),
         ),
-        if (hist.isNotEmpty) ...[
+        if (histAsync.isLoading && !histAsync.hasValue) ...[
+          const SizedBox(height: 28),
+          const DeskSection(
+            'ÚLTIMOS MOVIMIENTOS',
+            child: Column(
+              spacing: 8,
+              children: [
+                SkeletonBox(height: 54, onViolet: true),
+                SkeletonBox(height: 54, onViolet: true),
+              ],
+            ),
+          ),
+        ] else if (hist.isNotEmpty) ...[
           const SizedBox(height: 28),
           DeskSection(
             'ÚLTIMOS MOVIMIENTOS',
@@ -354,6 +395,79 @@ class _InicioAside extends ConsumerWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Sincroniza con belo y avisa el resultado (o el error, sin romper nada).
+Future<void> syncBelo(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final s = await ref.read(repositoryProvider).beloSync();
+    showNotice(messenger, s.message);
+  } on Object catch (e) {
+    final err = AppError.from(e);
+    showNotice(
+      messenger,
+      err.message,
+      error: true,
+      action: err.status == 401
+          ? SnackBarAction(
+              label: 'Reconectar',
+              textColor: Colors.white,
+              onPressed: () => router.push('/belo'),
+            )
+          : null,
+    );
+  }
+}
+
+/// Cabecera en modo belo: insignia "belo" y botón del agente.
+class _BeloActions extends ConsumerWidget {
+  const _BeloActions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final acc = ref.watch(accountProvider).value;
+    if (acc == null || !acc.isBelo) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: acc.belotag == null
+              ? 'Conectado a belo'
+              : 'Conectado a belo · ${acc.belotag}',
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => context.push('/belo'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: RamasColors.lime,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  const Icon(
+                    Icons.link_rounded,
+                    size: 14,
+                    color: RamasColors.ink,
+                  ),
+                  Text('BELO', style: monoLabel(color: RamasColors.ink)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Preguntarle a mi agente',
+          color: RamasColors.cream,
+          onPressed: () => showAgentSheet(context, ref),
+          icon: const Icon(Icons.chat_bubble_outline_rounded),
+        ),
       ],
     );
   }

@@ -138,6 +138,13 @@ class AccountSummary(BaseModel):
 class AccountResponse(AccountSummary):
     mode: str = "demo"
     belotag: str | None = None
+    username: str | None = None
+
+
+class UsernameAvailabilityResponse(BaseModel):
+    username: str
+    available: bool
+    reason: str | None = None
 
 
 class ProfileResponse(BaseModel):

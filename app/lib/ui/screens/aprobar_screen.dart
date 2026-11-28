@@ -5,18 +5,24 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
+import '../../core/router.dart';
+import '../../data/app_error.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../../core/money.dart';
 import '../components/brand.dart';
+import 'belo_screen.dart' show openExternal;
 import '../components/desk.dart';
 import '../components/demo_panel.dart';
 import '../components/money_text.dart';
+import '../components/onboarding.dart';
+import '../../state/seen.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
+import 'plan_opciones_screen.dart' show showPlanChooser;
 
 /// Aprueba o rechaza y avisa qué pasó (compartido por la lista, el detalle y el
 /// historial). Si falla (venció, cambió el precio, sin conexión) lo explica y la
@@ -28,14 +34,44 @@ Future<bool> decideProposal(
   bool ok,
 ) {
   HapticFeedback.mediumImpact();
-  return act<void>(
-    context,
-    ref,
-    (r) => ok ? r.approve(p.id) : r.reject(p.id),
-    done: (_) => ok
-        ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
-        : 'No se movió plata. Queda anotado en tu historial.',
-  );
+  final seen = ref.read(seenProvider.notifier);
+  final messenger = ScaffoldMessenger.of(context);
+  return mutate<void>(ref, (r) => ok ? r.approve(p.id) : r.reject(p.id))
+      .then((_) {
+        showNotice(
+          messenger,
+          ok
+              ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
+              : 'No se movió plata. Queda anotado en tu historial.',
+        );
+        if (ok) seen.mark(Seen.stepAprobar); // primeros pasos
+        return true;
+      })
+      .catchError((Object e) {
+        final err = AppError.from(e);
+        // belo: aprobar en su app (biometría/PIN), o volver a autorizar.
+        final action = err.awaitingBelo && err.link != null
+            ? SnackBarAction(
+                label: 'Abrir belo',
+                textColor: Colors.white,
+                onPressed: () => openExternal(err.link!),
+              )
+            : err.status == 401 &&
+                  ref.read(accountProvider).value?.isBelo == true
+            ? SnackBarAction(
+                label: 'Reconectar',
+                textColor: Colors.white,
+                onPressed: () => router.push('/belo'),
+              )
+            : null;
+        showNotice(
+          messenger,
+          err.message,
+          error: !err.awaitingBelo,
+          action: action,
+        );
+        return false;
+      });
 }
 
 /// "Si dices Ahora no o no respondes en X h, tu plata no se mueve."
@@ -202,7 +238,14 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                p != null
+                ps.isLoading && !ps.hasValue
+                    ? const SkeletonBox(
+                        width: 110,
+                        height: 26,
+                        onViolet: true,
+                        radius: 99,
+                      )
+                    : p != null
                     ? const Flexible(
                         child: Pill(
                           'Esperando tu OK',
@@ -224,12 +267,17 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
                     : 'No pudimos ver tus propuestas',
                 style: h3(),
               ),
-            Text(
-              p != null
-                  ? 'Tu agente propone esto:'
-                  : 'Cuando pase algo, tu agente te pedirá OK aquí.',
-              style: sans(13.5, color: RamasColors.onViolet),
-            ),
+            if (ps.isLoading && !ps.hasValue)
+              const SkeletonBox(width: 210, height: 14, onViolet: true)
+            else
+              Text(
+                !ps.hasValue
+                    ? 'Probá de nuevo en unos segundos.'
+                    : p != null
+                    ? 'Tu agente propone esto:'
+                    : 'Cuando pase algo, tu agente te pedirá OK aquí.',
+                style: sans(13.5, color: RamasColors.onViolet),
+              ),
           ],
         ),
       ),
@@ -267,6 +315,11 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
                             key: ValueKey(p.id),
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              const TipCard(
+                                Seen.tipAprobar,
+                                '**Revisá qué se mueve y por qué.** Aprobar lo hace en belo; '
+                                '**Ahora no** lo descarta. Si no respondés a tiempo, vence y tu plata queda igual.',
+                              ),
                               ProposalLines(p),
                               const SizedBox(height: 14),
                               RichNote(
@@ -325,8 +378,10 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
                   ),
                 ],
                 secondary: [
-                  const SizedBox(height: 24),
-                  _DemoBox(highlight: p == null),
+                  if (ref.watch(isDemoProvider)) ...[
+                    const SizedBox(height: 24),
+                    _DemoBox(highlight: p == null),
+                  ],
                 ],
               ),
             ],
@@ -370,32 +425,47 @@ class _DemoBox extends ConsumerWidget {
   );
 }
 
-class _Done extends StatelessWidget {
+class _Done extends ConsumerWidget {
   const _Done({super.key});
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const SizedBox(height: 12),
-      TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: motion(context, 600),
-        curve: Curves.elasticOut,
-        builder: (_, t, c) => Transform.scale(scale: t, child: c),
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: const BoxDecoration(
-            color: RamasColors.greenSoft,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(
-            Icons.check_rounded,
-            size: 36,
-            color: RamasColors.green,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final demo = ref.watch(isDemoProvider);
+    final plan = ref.watch(planProvider);
+    final needsPlan = !demo && plan.hasValue && plan.value == null;
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: motion(context, 600),
+          curve: Curves.elasticOut,
+          builder: (_, t, c) => Transform.scale(scale: t, child: c),
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: const BoxDecoration(
+              color: RamasColors.greenSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_rounded,
+              size: 36,
+              color: RamasColors.green,
+            ),
           ),
         ),
-      ),
-      const EmptyState('Nada por aprobar. Te avisamos cuando llegue un cobro.'),
-    ],
-  );
+        const EmptyState(
+          'Nada por aprobar. Te avisamos cuando llegue un cobro.',
+        ),
+        if (needsPlan) ...[
+          const SizedBox(height: 8),
+          RamasButton(
+            'Armar mi primer plan',
+            kind: RamasButtonKind.soft,
+            onPressed: () => showPlanChooser(context),
+          ),
+        ],
+      ],
+    );
+  }
 }
