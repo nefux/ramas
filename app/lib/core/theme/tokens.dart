@@ -8,7 +8,7 @@ abstract final class RamasColors {
   static const softCream = Color(0xFFECE8DA);
   static const border = Color(0xFFE6E2D3);
   static const ink = Color(0xFF0F0F0F);
-  static const inkSoft = Color(0xFF6E6A5E);
+  static const inkSoft = Color(0xFF5E5A4F); // ≥ 6:1 sobre crema
   static const lime = Color(0xFF99FF5E); // solo sobre violeta
   static const onViolet = Color(0xFFE4DBFF); // texto secundario sobre violeta
   static const amber = Color(0xFFFFB020); // esperando tu OK

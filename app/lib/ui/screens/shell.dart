@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout.dart';
+import '../../core/router.dart';
 import '../../core/theme/tokens.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
+import '../components/onboarding.dart';
 import '../components/states.dart';
+import '../../state/seen.dart';
 
 /// Barra inferior: Inicio · Planes · Aprobar (con pendientes) · Historial.
 /// Al cambiar de pestaña, la nueva aparece con un fundido corto y sube un poco.
@@ -26,6 +29,22 @@ class _ShellState extends ConsumerState<Shell>
   );
 
   StatefulNavigationShell get shell => widget.shell;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _firstVisit());
+  }
+
+  /// Primera vez en la app: tutorial corto (se puede saltar).
+  Future<void> _firstVisit() async {
+    final seen = await ref.read(seenProvider.future);
+    if (!mounted || seen.contains(Seen.onboarding)) return;
+    // Solo si está en Inicio: si desde /empezar ya eligió un camino, no lo tapamos.
+    final path = router.routerDelegate.currentConfiguration.uri.path;
+    if (path != '/inicio') return;
+    await showOnboarding(context, ref);
+  }
 
   @override
   void didUpdateWidget(Shell old) {

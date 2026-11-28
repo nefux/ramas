@@ -8,11 +8,13 @@ import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
+import '../components/account_button.dart';
 import '../components/brand.dart';
+import '../components/first_steps.dart';
 import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/demo_panel.dart';
-import '../components/how_it_works.dart';
+import '../components/onboarding.dart';
 import '../components/motion.dart';
 import '../components/motion_extra.dart';
 import 'plan_opciones_screen.dart';
@@ -29,6 +31,7 @@ class InicioScreen extends ConsumerWidget {
     final hidden = ref.watch(hideAmountsProvider);
     return RamasScaffold(
       wide: true,
+      brand: false, // ya tiene el logo en su cabecera
       aside: const _InicioAside(),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,9 +46,11 @@ class InicioScreen extends ConsumerWidget {
               IconButton(
                 tooltip: 'Cómo funciona',
                 color: RamasColors.cream,
-                onPressed: () => showHowItWorks(context),
+                onPressed: () => showOnboarding(context, ref),
                 icon: const Icon(Icons.help_outline_rounded),
               ),
+              const SizedBox(width: 2),
+              const AccountButton(),
             ],
           ),
           Text(
@@ -94,7 +99,7 @@ class InicioScreen extends ConsumerWidget {
           else
             Text(
               acc.hasValue
-                  ? 'todo en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
+                  ? 'pesos + dólares + rendimiento, en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
                   : '',
               style: sans(13.5, color: RamasColors.onViolet),
             ),
@@ -125,6 +130,7 @@ class InicioScreen extends ConsumerWidget {
                         ),
                       ),
               ),
+              const FirstStepsCard(),
               // En pantallas anchas: armar plan a la izquierda, tu plata a la derecha.
               AdaptiveColumns(
                 breakpoint: 700,
@@ -149,7 +155,8 @@ class InicioScreen extends ConsumerWidget {
                         'Pesos',
                         a.pesos,
                         RamasColors.ochre,
-                        ars(a.pesos * a.rate),
+                        // En pesos, y cuánto es en dólares (lo que suma al total).
+                        '${ars(a.pesos * a.rate)} (${money(a.pesos)})',
                       ),
                       (
                         'Dólares',

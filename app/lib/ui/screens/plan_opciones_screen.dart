@@ -15,7 +15,9 @@ import '../components/option_row.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
-/// Las dos formas de armar un plan: te sugerimos los números o los ponés vos.
+/// Las 3 formas de armar un plan, según lo que la persona quiere (no según
+/// cómo está hecha la app). La principal cumple la promesa de la bienvenida:
+/// contarle al agente con tus palabras.
 class PlanChoices extends StatelessWidget {
   const PlanChoices({super.key, this.navigate});
 
@@ -27,17 +29,23 @@ class PlanChoices extends StatelessWidget {
     spacing: 8,
     children: [
       _Choice(
-        icon: Icons.auto_awesome_rounded,
-        title: 'Planes sugeridos',
-        text: 'Te sugerimos los números según tus cobros y gastos.',
+        icon: Icons.edit_note_rounded,
+        title: 'Ya sé lo que quiero',
+        text: 'Contalo con tus palabras o elegí un tipo de plan.',
         violet: true,
-        onTap: () => (navigate ?? context.push)('/plan/sugeridos'),
+        onTap: () => (navigate ?? context.push)('/plan/nuevo'),
       ),
       _Choice(
-        icon: Icons.tune_rounded,
-        title: 'Personalizá tu plan',
-        text: 'Elegís el tipo de plan y ponés tus propios números.',
-        onTap: () => (navigate ?? context.push)('/plan/personalizar'),
+        icon: Icons.flag_outlined,
+        title: 'Quiero juntar para algo',
+        text: 'Un viaje, un fondo de emergencia… Te mostramos caminos.',
+        onTap: () => (navigate ?? context.push)('/plan/objetivo'),
+      ),
+      _Choice(
+        icon: Icons.auto_awesome_rounded,
+        title: 'No sé por dónde empezar',
+        text: 'Te sugerimos planes con tus cobros y gastos.',
+        onTap: () => (navigate ?? context.push)('/plan/sugeridos'),
       ),
     ],
   );
@@ -121,7 +129,7 @@ class _Choice extends StatelessWidget {
   }
 }
 
-/// Hoja con las dos opciones (desde Planes, cuando ya hay un plan activo).
+/// Hoja con las 3 opciones (desde Planes, cuando ya hay un plan activo).
 Future<void> showPlanChooser(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
@@ -172,7 +180,7 @@ class PlanSugeridosScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          const Pill('Planes sugeridos'),
+          const Pill('Paso 1 de 3 · Sugeridos'),
           Text('Te sugerimos los números', style: h3()),
           Text(
             profile.hasValue
@@ -273,7 +281,8 @@ class _SuggestionCard extends StatelessWidget {
 }
 
 /// Tipos de plan para personalizar, con un valor inicial que la persona cambia.
-const _kinds = [
+/// Los 7 tipos de plan, con números de partida que después se ajustan.
+const planKinds = [
   (
     Icons.percent_rounded,
     'Guardar un % de cada cobro',
@@ -310,48 +319,3 @@ const _kinds = [
     PlanRule(kind: RuleKind.convertOnRate, value: 1250),
   ),
 ];
-
-/// `/plan/personalizar`: elegís el tipo y después ponés tus números.
-class PlanPersonalizarScreen extends StatelessWidget {
-  const PlanPersonalizarScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => RamasScaffold(
-    back: true,
-    aside: const PlanStepsAside(0), // escritorio: en qué paso estás
-    header: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        const Pill('Personalizá tu plan'),
-        Text('¿Qué querés que haga tu agente?', style: h3()),
-        Text(
-          'Elegí el tipo de plan. En el paso siguiente ponés tus números.',
-          style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.only(bottom: 16),
-      children: [
-        for (final (icon, title, rule) in _kinds)
-          OptionRow(
-            icon,
-            title,
-            rule.when,
-            onTap: () => context.push(
-              '/plan/rama',
-              extra: (rule, title, 'personalizado'),
-            ),
-          ),
-        const SizedBox(height: 6),
-        OptionRow(
-          Icons.edit_note_rounded,
-          'Escribilo con tus palabras',
-          'Contanos tu plan y lo entendemos',
-          onTap: () => context.push('/plan/nuevo'),
-        ),
-      ],
-    ),
-  );
-}
