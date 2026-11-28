@@ -1,0 +1,13 @@
+project_id = "ramas"
+
+[api]
+enabled = true
+port = 54321
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+enable_anonymous_sign_ins = true
