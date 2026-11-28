@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
@@ -53,6 +54,7 @@ from .schemas import (
     SimulateResponse,
     TickEventRequest,
     TickEventResponse,
+    UsernameAvailabilityResponse,
 )
 from .simulator import compute_simulation_hash, simulate_plan
 from .store import (
@@ -83,6 +85,17 @@ def _proposal_amount(proposal: Proposal) -> float:
 
 def _lowercase_first(text: str) -> str:
     return f"{text[0].lower()}{text[1:]}" if text else text
+
+
+_USERNAME_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+
+
+def _require_demo_mode(acc: dict[str, object]) -> None:
+    if acc.get("mode") != "demo":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo disponible en modo demo.",
+        )
 
 
 def create_app() -> FastAPI:
@@ -117,11 +130,39 @@ def create_app() -> FastAPI:
         )
 
     # ------------------------------------------------------------------
-    # 3.0 Health Check (sin JWT)
+    # 3.0 Health Check y utilidades públicas de Auth (sin JWT)
     # ------------------------------------------------------------------
     @app.get("/api/health", response_model=HealthResponse, tags=["health"])
     async def health(cfg: SettingsDep) -> HealthResponse:
         return HealthResponse(ok=True, version=cfg.app_version, mode=cfg.app_mode)
+
+    @app.get(
+        "/api/auth/username-available",
+        response_model=UsernameAvailabilityResponse,
+        tags=["auth"],
+    )
+    async def check_username_available(
+        store: StoreDep,
+        username: str = Query(..., min_length=1, max_length=64),
+    ) -> UsernameAvailabilityResponse:
+        normalized = username.strip().lower()
+        if not _USERNAME_RE.match(normalized):
+            return UsernameAvailabilityResponse(
+                username=normalized,
+                available=False,
+                reason="Usá entre 3 y 20 caracteres: letras minúsculas, números o guion bajo.",
+            )
+        if await store.is_username_taken(normalized):
+            return UsernameAvailabilityResponse(
+                username=normalized,
+                available=False,
+                reason="Ese nombre de usuario ya está en uso.",
+            )
+        return UsernameAvailabilityResponse(
+            username=normalized,
+            available=True,
+            reason=None,
+        )
 
     # ------------------------------------------------------------------
     # 3.2 Cuenta y 3.3 Perfil
@@ -136,6 +177,7 @@ def create_app() -> FastAPI:
             rate=float(acc["rate"]),
             mode=acc.get("mode", "demo"),
             belotag=acc.get("belotag"),
+            username=acc.get("username"),
         )
 
     @app.get("/api/profile", response_model=ProfileResponse, tags=["account"])
@@ -577,6 +619,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> IncomeEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         new_pesos = round(float(acc["pesos"]) + body.amount_usd, 2)
         acc = await store.update_account(user_id, {"pesos": new_pesos})
 
@@ -634,6 +677,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> RateEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         new_rate = round(float(acc["rate"]) * (1 + body.delta_pct))
         acc = await store.update_account(user_id, {"rate": new_rate})
 
@@ -712,6 +756,7 @@ def create_app() -> FastAPI:
         store: StoreDep,
     ) -> TickEventResponse:
         acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         now = utc_now()
         notes: list[str] = []
 
@@ -797,6 +842,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/demo/reset", response_model=ResetDemoResponse, tags=["events"])
     async def reset_demo(user_id: UserId, store: StoreDep) -> ResetDemoResponse:
+        acc = await store.ensure_seeded(user_id)
+        _require_demo_mode(acc)
         await store.reset_demo(user_id)
         return ResetDemoResponse(ok=True)
 

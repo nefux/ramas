@@ -85,6 +85,7 @@ async def test_initial_seed_account_profile_plans_proposals_history() -> None:
             "rate": 1280,
             "mode": "demo",
             "belotag": None,
+            "username": None,
         }
 
         prof = await client.get("/api/profile", headers=headers)
@@ -339,3 +340,67 @@ async def test_interpret_with_deepseek_mock(monkeypatch: pytest.MonkeyPatch) -> 
     assert data["understood"] is True
     assert data["rule"]["kind"] == "save_pct"
     assert data["rule"]["value"] == 35
+
+
+@pytest.mark.anyio
+async def test_username_availability_public_endpoint() -> None:
+    client, store, _ = _build_env()
+    store.create_registered_account("22222222-2222-4222-8222-222222222222", "juan_perez")
+
+    async with client:
+        ok = await client.get("/api/auth/username-available", params={"username": "Maria_99"})
+        assert ok.status_code == 200
+        assert ok.json() == {"username": "maria_99", "available": True, "reason": None}
+
+        taken = await client.get("/api/auth/username-available", params={"username": "JUAN_PEREZ"})
+        assert taken.status_code == 200
+        assert taken.json()["available"] is False
+        assert taken.json()["username"] == "juan_perez"
+        assert taken.json()["reason"]
+
+        short = await client.get("/api/auth/username-available", params={"username": "ab"})
+        assert short.status_code == 200
+        assert short.json()["available"] is False
+        assert short.json()["reason"]
+
+        bad_chars = await client.get("/api/auth/username-available", params={"username": "juan-perez!"})
+        assert bad_chars.status_code == 200
+        assert bad_chars.json()["available"] is False
+        assert bad_chars.json()["reason"]
+
+
+@pytest.mark.anyio
+async def test_registered_user_clean_account_and_demo_endpoints_blocked() -> None:
+    client, store, _ = _build_env()
+    reg_user_id = "33333333-3333-4333-8333-333333333333"
+    store.create_registered_account(reg_user_id, "ana_ramas")
+    headers = {"Authorization": f"Bearer {_make_token(reg_user_id)}"}
+
+    async with client:
+        acc = await client.get("/api/account", headers=headers)
+        assert acc.status_code == 200
+        assert acc.json() == {
+            "pesos": 0,
+            "dolares": 0,
+            "rendimiento": 0,
+            "rate": 1280,
+            "mode": "live",
+            "belotag": None,
+            "username": "ana_ramas",
+        }
+
+        assert (await client.get("/api/plans/active", headers=headers)).json() == {"plan": None}
+        assert (await client.get("/api/proposals?status=pending", headers=headers)).json() == {
+            "proposals": []
+        }
+        assert (await client.get("/api/history", headers=headers)).json() == {"items": []}
+
+        for path, body in [
+            ("/api/events/income", {"amount_usd": 1000}),
+            ("/api/events/rate", {"delta_pct": -0.05}),
+            ("/api/events/tick", {"days": 7}),
+            ("/api/demo/reset", {}),
+        ]:
+            resp = await client.post(path, json=body, headers=headers)
+            assert resp.status_code == 403, path
+            assert resp.json()["detail"] == "Solo disponible en modo demo."

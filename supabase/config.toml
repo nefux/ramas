@@ -11,3 +11,8 @@ major_version = 15
 [auth]
 enabled = true
 enable_anonymous_sign_ins = true
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
