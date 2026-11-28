@@ -83,6 +83,19 @@ void main() {
       expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
     });
 
+    testWidgets('el ojo oculta y muestra los montos', (t) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/inicio');
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Ocultar montos'));
+      await t.pumpAndSettle();
+      expect(find.text('US\$••••'), findsOneWidget);
+      await t.tap(find.byTooltip('Mostrar montos'));
+      await t.pumpAndSettle();
+      expect(find.text('US\$••••'), findsNothing);
+    });
+
     testWidgets('objetivo arma opciones y las compara', (t) async {
       phone(t);
       await t.pumpWidget(const ProviderScope(child: RamasApp()));

@@ -13,7 +13,7 @@ import '../components/charts.dart';
 import '../components/demo_panel.dart';
 import '../components/how_it_works.dart';
 import '../components/motion.dart';
-import '../components/ramas_button.dart';
+import '../components/option_row.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
@@ -25,6 +25,8 @@ class InicioScreen extends ConsumerWidget {
     final acc = ref.watch(accountProvider);
     final pending = ref.watch(proposalsProvider).value ?? const <Proposal>[];
     final history = ref.watch(historyProvider).value ?? const [];
+    final hidden = ref.watch(hideAmountsProvider);
+    String show(String s) => hidden ? '••••' : s;
     return RamasScaffold(
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,12 +45,34 @@ class InicioScreen extends ConsumerWidget {
               ),
             ],
           ),
-          Text('TU PLATA', style: monoLabel(color: RamasColors.onViolet)),
+          Text(
+            'HOLA · TU PLATA',
+            style: monoLabel(color: RamasColors.onViolet),
+          ),
           SizedBox(
             height: 60,
-            child: acc.hasValue
-                ? CountUp(acc.requireValue.total, style: big())
-                : null,
+            child: Row(
+              children: [
+                Flexible(
+                  child: !acc.hasValue
+                      ? const SizedBox.shrink()
+                      : hidden
+                      ? Text('US\$••••', style: big())
+                      : CountUp(acc.requireValue.total, style: big()),
+                ),
+                IconButton(
+                  tooltip: hidden ? 'Mostrar montos' : 'Ocultar montos',
+                  color: RamasColors.onViolet,
+                  onPressed: () =>
+                      ref.read(hideAmountsProvider.notifier).toggle(),
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ],
+            ),
           ),
           Text(
             acc.hasValue
@@ -72,37 +96,87 @@ class InicioScreen extends ConsumerWidget {
                       child: _PendingCard(pending.first, pending.length),
                     ),
             ),
+            // Accesos rápidos (como "Utiliza tu dinero" de Zinli).
             FadeSlideIn(
               i: 1,
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: QuickAction(
+                      Icons.science_outlined,
+                      'Probar plan',
+                      onTap: () => context.push('/plan/nuevo'),
+                    ),
+                  ),
+                  Expanded(
+                    child: QuickAction(
+                      Icons.flag_outlined,
+                      'Mi objetivo',
+                      onTap: () => context.push('/plan/objetivo'),
+                    ),
+                  ),
+                  Expanded(
+                    child: QuickAction(
+                      Icons.call_split_rounded,
+                      'Mis ramas',
+                      onTap: () => context.go('/planes'),
+                    ),
+                  ),
+                  Expanded(
+                    child: QuickAction(
+                      Icons.history_rounded,
+                      'Historial',
+                      onTap: () => context.go('/historial'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            FadeSlideIn(
+              i: 2,
               child: MoneyDonut([
-                ('Pesos', a.pesos, RamasColors.ochre, ars(a.pesos * a.rate)),
-                ('Dólares', a.dolares, RamasColors.violet, money(a.dolares)),
+                (
+                  'Pesos',
+                  a.pesos,
+                  RamasColors.ochre,
+                  show(ars(a.pesos * a.rate)),
+                ),
+                (
+                  'Dólares',
+                  a.dolares,
+                  RamasColors.violet,
+                  show(money(a.dolares)),
+                ),
                 (
                   'Rendimiento',
                   a.rendimiento,
                   RamasColors.green,
-                  money(a.rendimiento),
+                  show(money(a.rendimiento)),
                 ),
               ]),
             ),
-            const SizedBox(height: 20),
-            FadeSlideIn(
-              i: 4,
-              child: RamasButton(
-                'Probar un plan nuevo',
-                onPressed: () => context.push('/plan/nuevo'),
-              ),
+            const SizedBox(height: 22),
+            SectionTitle(
+              'Ideas para empezar',
+              action: 'Ver todas',
+              onAction: () => context.go('/planes'),
             ),
+            const FadeSlideIn(i: 3, child: IdeasCarousel()),
             const SizedBox(height: 6),
             Text(
-              'Lo probamos con tus últimos 6 meses. No se mueve plata.',
-              textAlign: TextAlign.center,
+              'Se prueban con tus últimos 6 meses. No se mueve plata.',
               style: sans(12.5, color: RamasColors.inkSoft),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             FadeSlideIn(
               i: 5,
-              child: AgentSummary(history: history, pending: pending.length),
+              child: AgentSummary(
+                history: history,
+                pending: pending.length,
+                hidden: hidden,
+              ),
             ),
           ],
         ),

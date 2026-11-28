@@ -33,6 +33,17 @@ final planResultProvider = FutureProvider.family<PlanResult, PlanRule>(
   (r, rule) => r.watch(repositoryProvider).testPlan(rule),
 );
 
+/// Montos ocultos (el ojo de Inicio): útil para mostrar la app en público.
+final hideAmountsProvider = NotifierProvider<HideAmounts, bool>(
+  HideAmounts.new,
+);
+
+class HideAmounts extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void toggle() => state = !state;
+}
+
 /// Ejecuta una acción del repo y refresca lo que cambia. Devuelve lo que la acción devuelva.
 Future<T> mutate<T>(WidgetRef ref, Future<T> Function(Repository) f) async {
   final out = await f(ref.read(repositoryProvider));

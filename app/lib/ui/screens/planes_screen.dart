@@ -11,6 +11,7 @@ import '../components/activation_sheet.dart';
 import '../components/brand.dart';
 import '../components/charts.dart';
 import '../components/motion.dart';
+import '../components/option_row.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
@@ -151,23 +152,29 @@ class _PlanBody extends ConsumerWidget {
             ),
           ),
         ),
-      const SizedBox(height: 12),
-      RamasButton(
-        'Ver cómo le fue',
-        onPressed: () => context.push('/plan/resultado', extra: plan.rule),
-      ),
+      const SizedBox(height: 14),
+      Text('OPCIONES', style: monoLabel()),
       const SizedBox(height: 8),
-      RamasButton(
+      OptionRow(
+        Icons.insights_rounded,
+        'Ver cómo le fue',
+        'Qué habría pasado en los últimos 6 meses',
+        onTap: () => context.push('/plan/resultado', extra: plan.rule),
+      ),
+      OptionRow(
+        Icons.call_split_rounded,
         'Crear una rama desde este plan',
-        kind: RamasButtonKind.soft,
-        onPressed: () =>
+        'Probá una variante y comparala con la original',
+        onTap: () =>
             context.push('/plan/rama', extra: (plan.rule, 'tu plan activo')),
       ),
-      const SizedBox(height: 8),
-      RamasButton(
+      OptionRow(
+        plan.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
         plan.paused ? 'Reanudar mi plan' : 'Pausar mi plan',
-        kind: RamasButtonKind.soft,
-        onPressed: () async {
+        plan.paused
+            ? 'Tu agente vuelve a proponer movimientos'
+            : 'Tu agente deja de proponer hasta que lo reanudes',
+        onTap: () async {
           final messenger = ScaffoldMessenger.of(context);
           await mutate(ref, (r) => r.setPaused(!plan.paused));
           messenger
@@ -283,9 +290,11 @@ class _Ideas extends StatelessWidget {
         style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
       ),
       const SizedBox(height: 10),
-      RamasButton(
+      OptionRow(
+        Icons.flag_outlined,
         'Armar con mi objetivo',
-        onPressed: () => context.push('/plan/objetivo'),
+        'Elegí para qué juntar y te mostramos caminos',
+        onTap: () => context.push('/plan/objetivo'),
       ),
       const SizedBox(height: 10),
       for (final t in planTemplates)

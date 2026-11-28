@@ -7,7 +7,13 @@ import '../../data/models.dart';
 
 /// Tarjeta violeta "Lo que hizo tu agente" (gráficas, diseño v4).
 class AgentSummary extends StatelessWidget {
-  const AgentSummary({super.key, required this.history, required this.pending});
+  const AgentSummary({
+    super.key,
+    required this.history,
+    required this.pending,
+    this.hidden = false,
+  });
+  final bool hidden;
   final List<HistoryItem> history;
   final int pending;
 
@@ -53,12 +59,12 @@ class AgentSummary extends StatelessWidget {
           row('Movimientos aprobados', '${done.length}'),
           row(
             'Plata guardada en dólares',
-            money(sum(HistoryIcon.guardar)),
+            hidden ? '••••' : money(sum(HistoryIcon.guardar)),
             lime: true,
           ),
           row(
             'Ganado por rendimiento',
-            money(sum(HistoryIcon.rend), signed: true),
+            hidden ? '••••' : money(sum(HistoryIcon.rend), signed: true),
             lime: true,
           ),
           row('Esperando tu OK', '$pending'),
