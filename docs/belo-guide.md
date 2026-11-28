@@ -10,8 +10,9 @@
 
 Antes tenías solo el **modo demo** (saldos inventados de ejemplo). Ahora el usuario puede alternar entre:
 
-- **`mode: "demo"`:** todo igual que antes (saldos de ejemplo + `DemoPanel`).
-- **`mode: "belo"`:** el backend lee la cuenta **real** del usuario en **belo** y, cuando el usuario toca **"Aprobar"**, ejecuta la operación real en belo.
+- **`mode: "demo"`:** cuenta de ejemplo (anónima, "Probar sin cuenta"): saldos de ejemplo + `DemoPanel`. Es el **único** modo con simulador.
+- **`mode: "live"`:** cuenta registrada sin belo: arranca en US$0, sin plan. El simulador responde `403`.
+- **`mode: "belo"`:** el backend lee la cuenta **real** del usuario en **belo** y, cuando el usuario toca **"Aprobar"**, ejecuta la operación real en belo. Al desconectar, vuelve a `live` (registrada) o a `demo` (anónima).
 
 Para entrar a modo `belo`, el usuario tiene que autorizar a Ramas en la web de belo **una sola vez** (como *"Continuar con Google"*). Después de eso, el backend guarda sus credenciales y las renueva solo.
 
@@ -109,8 +110,7 @@ Usalo al arrancar o mientras esperás que el usuario termine de autorizar en el 
 
 ### 4.3 Callback de vuelta: `GET /api/belo/oauth/callback`
 - **No lo llama Flutter.** Lo abre el navegador cuando belo redirige al usuario después de aprobar.
-- Hoy devuelve una página HTML simple que dice *"Cuenta belo conectada con Ramas. Ya podés volver a la app."*
-- *(Si en Flutter Web prefieren que vuelva solo a la app en la misma pestaña, avisen al equipo de backend para cambiar esa respuesta a un redirect automático hacia `/#/inicio`).*
+- Redirige (`303`) de vuelta a la app: **`{APP_PUBLIC_URL}/#/belo?estado=conectado`**, o `estado=error&motivo=...` si algo falló. La pantalla `/belo` de Flutter lee esos parámetros. El motivo nunca se pinta como HTML.
 
 ### 4.4 Conectar cuenta (si ya tiene tokens): `POST /api/belo/connect`
 ```json
@@ -265,3 +265,12 @@ Igual que `sync`, pero pensado si solo querés la decisión del agente:
    - `POST /api/belo/connect` (body `{}`) -> ves tus saldos reales en modo `"belo"`.
    - `POST /api/agent/ask` (body `{"question": "¿Cuánto saldo y rendimiento anual tengo en belo?"}`) -> ves la respuesta real del Agente y qué tools de belo consultó en `tools_used`.
    - `POST /api/belo/sync` -> ves la sincronización + evaluación de propuestas de tu plan activo.
+
+---
+
+## 8. Seguridad y configuración (agregado en la integración)
+
+- **Tokens cifrados:** `access_token`/`refresh_token` de belo se guardan cifrados (Fernet, prefijo `enc:v1:`) con `BELO_TOKEN_KEY`. Si falta, se deriva de la service role key. Generar una clave propia: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+- **Migraciones:** `0002_user_registration.sql` y después `0003_belo_connections.sql` (antes las dos eran 0002).
+- **Cron:** queda solo el de GitHub Actions (`agent-cron.yml`, cada 15 min, con `RAMAS_API_URL` + `CRON_SECRET`). Se quitó el cron diario de `vercel.json` para no correr el agente dos veces.
+- **`APP_PUBLIC_URL`:** URL de la app web a la que vuelve el callback (en local, `http://localhost:8080`).

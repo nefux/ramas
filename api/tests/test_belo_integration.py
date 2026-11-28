@@ -270,8 +270,8 @@ async def test_belo_web_oauth_start_and_callback() -> None:
             "/api/belo/oauth/callback",
             params={"code": "auth-code-1", "state": start_data["state"]},
         )
-        assert cb.status_code == 200
-        assert "conectada" in cb.text.lower()
+        assert cb.status_code == 303
+        assert "/#/belo?estado=conectado" in cb.headers["location"]
 
         conn = await store.get_belo_connection(TEST_USER_ID)
         assert conn is not None

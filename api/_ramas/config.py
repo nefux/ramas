@@ -46,6 +46,8 @@ class Settings:
     belo_default_rate: float = 1280.0
     belo_allow_local_token_file: bool = False
     cron_secret: str = ""
+    belo_token_key: str = ""
+    app_public_url: str = ""
     agent_max_steps: int = 5
     agent_timeout_seconds: float = 22.0
 
@@ -105,6 +107,8 @@ def get_settings() -> Settings:
             os.getenv("BELO_ALLOW_LOCAL_TOKEN_FILE"), default_local_file
         ),
         cron_secret=os.getenv("CRON_SECRET", "").strip(),
+        belo_token_key=os.getenv("BELO_TOKEN_KEY", "").strip(),
+        app_public_url=os.getenv("APP_PUBLIC_URL", "").strip(),
         agent_max_steps=int(os.getenv("AGENT_MAX_STEPS", "5")),
         agent_timeout_seconds=float(os.getenv("AGENT_TIMEOUT_SECONDS", "22.0")),
     )

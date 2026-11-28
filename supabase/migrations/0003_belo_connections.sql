@@ -1,4 +1,7 @@
 -- Ramas · Conexiones OAuth2 con belo MCP por usuario (tokens + estado PKCE web)
+-- 0003: va después de 0002_user_registration (antes ambas eran 0002 y chocaban).
+-- access_token/refresh_token se guardan cifrados por el backend (prefijo enc:v1:,
+-- ver api/_ramas/secrets_box.py); nunca en texto plano.
 -- Ejecutar en Supabase SQL Editor si se quiere persistir la autorización belo por usuario en producción.
 
 create table if not exists public.belo_connections (

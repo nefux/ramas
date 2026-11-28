@@ -244,9 +244,12 @@ class BeloService:
         return updated, b_prof.to_dict()
 
     async def disconnect(self, user_id: str) -> dict[str, Any]:
-        await self.store.ensure_seeded(user_id)
+        acc = await self.store.ensure_seeded(user_id)
         await self.store.delete_belo_connection(user_id)
-        return await self.store.update_account(user_id, {"mode": "demo", "belotag": None})
+        # Modos: demo (cuenta de ejemplo) · live (registrada, sin belo) · belo.
+        # Una cuenta registrada vuelve a live; la anónima de ejemplo, a demo.
+        back_to = "live" if acc.get("username") else "demo"
+        return await self.store.update_account(user_id, {"mode": back_to, "belotag": None})
 
     async def sync_account(self, user_id: str, acc_row: dict[str, Any]) -> dict[str, Any]:
         client, bridge = await self._open_bridge(user_id)

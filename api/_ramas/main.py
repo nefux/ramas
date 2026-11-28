@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import hmac
 import re
+from urllib.parse import urlencode
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .auth import get_current_user_id
 from .belo_service import BeloService
@@ -109,6 +110,13 @@ def _lowercase_first(text: str) -> str:
 
 
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+
+
+def _app_url(request: Request, cfg: Settings) -> str:
+    """Dónde está la app web: APP_PUBLIC_URL, o BELO_PUBLIC_BASE_URL (mismo
+    dominio en Vercel), o el host del pedido."""
+    base = cfg.app_public_url or cfg.belo_public_base_url or str(request.base_url)
+    return base.rstrip("/")
 
 
 def _require_demo_mode(acc: dict[str, object]) -> None:
@@ -986,6 +994,7 @@ def create_app() -> FastAPI:
                 rate=float(updated["rate"]),
                 mode=updated.get("mode", "belo"),
                 belotag=updated.get("belotag"),
+                username=updated.get("username"),
             ),
             profile=ProfileResponse(**prof),
         )
@@ -1007,6 +1016,7 @@ def create_app() -> FastAPI:
                 rate=float(updated["rate"]),
                 mode=updated.get("mode", "belo"),
                 belotag=updated.get("belotag"),
+                username=updated.get("username"),
             ),
             profile=ProfileResponse(**res["profile"]),
             proposals_created=res["proposals_created"],
@@ -1083,26 +1093,34 @@ def create_app() -> FastAPI:
 
     @app.get("/api/belo/oauth/callback", name="belo_oauth_callback", tags=["belo"])
     async def belo_oauth_callback(
+        request: Request,
+        cfg: SettingsDep,
         belo: BeloDep,
         code: str | None = None,
         state: str | None = None,
         error: str | None = None,
-    ) -> HTMLResponse:
+    ) -> RedirectResponse:
+        # Vuelve a la app (pantalla /belo) en vez de dejar al usuario en una
+        # página suelta. Nunca se refleja texto del query en HTML (evita XSS):
+        # el motivo viaja como parámetro y la app lo muestra como texto.
+        def back(estado: str, motivo: str | None = None) -> RedirectResponse:
+            query = {"estado": estado}
+            if motivo:
+                query["motivo"] = motivo[:200]
+            return RedirectResponse(
+                url=f"{_app_url(request, cfg)}/#/belo?{urlencode(query)}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
+
         if error:
-            return HTMLResponse(
-                content=f"<html><body><h2>Error autorizando belo</h2><p>{error}</p></body></html>",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
+            return back("error", "belo no autorizó la conexión.")
         if not code or not state:
-            return HTMLResponse(
-                content="<html><body><h2>Faltan parámetros OAuth (code/state).</h2></body></html>",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        await belo.finish_web_oauth(code=code, state=state)
-        return HTMLResponse(
-            content="<html><body><h2>Cuenta belo conectada con Ramas</h2><p>Ya podés volver a la app.</p></body></html>",
-            status_code=status.HTTP_200_OK,
-        )
+            return back("error", "Faltan datos de la autorización. Probá de nuevo.")
+        try:
+            await belo.finish_web_oauth(code=code, state=state)
+        except HTTPException as exc:
+            return back("error", str(exc.detail))
+        return back("conectado")
 
     return app
 

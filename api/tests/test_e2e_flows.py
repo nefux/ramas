@@ -320,7 +320,9 @@ async def test_e2e_complete_user_journey_with_funded_belo_and_agent() -> None:
             "/api/belo/oauth/callback",
             params={"code": "e2e-code", "state": oauth_start.json()["state"]},
         )
-        assert cb.status_code == 200
+        # Vuelve a la app (pantalla /belo) en vez de una página suelta.
+        assert cb.status_code == 303
+        assert "/#/belo?estado=conectado" in cb.headers["location"]
 
         st1 = (await client.get("/api/belo/status", headers=headers)).json()
         assert st1["connected"] is True and st1["token_source"] == "user_db"

@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import httpx
 from fastapi import HTTPException, status
 
+from . import secrets_box
 from .config import Settings
 from .engine import (
     DEMO_RULE,
@@ -151,6 +152,8 @@ class SupabaseStore:
             )
         self._rest_url = f"{settings.supabase_url.rstrip('/')}/rest/v1"
         key = settings.supabase_service_role_key
+        # Clave para cifrar los tokens de belo (ver secrets_box.py).
+        self._token_key = secrets_box.key_material(settings.belo_token_key, key)
         self._headers = {
             "apikey": key,
             "Content-Type": "application/json",
@@ -524,10 +527,10 @@ class SupabaseStore:
             "belo_connections",
             params={"user_id": f"eq.{user_id}", "select": "*"},
         )
-        return rows[0] if rows else None
+        return secrets_box.decrypt_row(rows[0], self._token_key) if rows else None
 
     async def save_belo_connection(self, user_id: str, data: dict[str, Any]) -> None:
-        payload = {"user_id": user_id, **data}
+        payload = secrets_box.encrypt_row({"user_id": user_id, **data}, self._token_key)
         await self._optional_req(
             "POST",
             "belo_connections",
