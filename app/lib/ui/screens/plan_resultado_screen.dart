@@ -222,7 +222,7 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                   spacing: 16,
                   runSpacing: 6,
                   children: [
-                    const LegendDot(RamasColors.ochre, 'Lo que hiciste'),
+                    LegendDot(RamasColors.ochre, r.baselineLabel),
                     LegendDot(RamasColors.violet, shortName(rule)),
                     for (final (o, _, c) in others) LegendDot(c, shortName(o)),
                   ],
@@ -240,7 +240,7 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                   child: Semantics(
                     label:
                         'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
-                        'lo que hiciste terminó en ${money(r.hecho.last)}.',
+                        '${r.baselineLabel.toLowerCase()} terminó en ${money(r.hecho.last)}.',
                     child: PlanLineChart(
                       r,
                       others: [
@@ -306,7 +306,7 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                   ),
                 ),
                 Text(
-                  'Simulación con datos de ejemplo · cotización dólar–peso de jun a nov. '
+                  '${r.dataSource} · ${r.rateSource}. '
                   'El pasado no garantiza el futuro. No es una recomendación de inversión.',
                   style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
                 ),

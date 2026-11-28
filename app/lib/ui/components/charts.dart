@@ -153,7 +153,7 @@ class PlanLineChart extends StatelessWidget {
                               ),
                               TextSpan(
                                 text:
-                                    'Lo que hiciste  ${money(r.hecho[s.spotIndex])}\n',
+                                    '${r.baselineLabel}  ${money(r.hecho[s.spotIndex])}\n',
                                 style: _tipStyle,
                               ),
                               for (final o in others) ...[

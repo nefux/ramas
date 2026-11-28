@@ -7,8 +7,10 @@ import 'package:ramas/data/plan_parser.dart';
 import 'package:ramas/data/repository.dart';
 import 'package:ramas/data/suggestions.dart';
 import 'package:ramas/main.dart';
+import 'package:ramas/state/providers.dart';
 import 'package:ramas/ui/screens/plan_nuevo_screen.dart';
 import 'package:ramas/ui/screens/plan_objetivo_screen.dart';
+import 'package:ramas/ui/screens/plan_resultado_screen.dart';
 
 void main() {
   test('entiende compra por cotización, compra periódica y meta', () {
@@ -85,6 +87,22 @@ void main() {
       expect(warning, isNull);
     },
   );
+
+  test('parseGoalText extrae monto, meses e intención de texto libre', () {
+    final p1 = parseGoalText(
+      'Quiero juntar US\$3.000 en 10 meses para un viaje',
+    );
+    expect(p1?.amount, 3000);
+    expect(p1?.months, 10);
+    expect(p1?.goal, 'Quiero juntar US\$3.000 en 10 meses para un viaje');
+
+    final p2 = parseGoalText('Proteger mis ahorros del dólar en 1 año');
+    expect(p2?.goal, 'Protegerme del dólar');
+    expect(p2?.months, 12);
+    expect(p2?.amount, isNull);
+
+    expect(parseGoalText('   '), isNull);
+  });
 
   group('pantallas', () {
     void phone(WidgetTester t) {
@@ -220,5 +238,61 @@ void main() {
       await t.ensureVisible(find.text('RAMAS LADO A LADO'));
       expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
     });
+
+    testWidgets('objetivo permite texto libre y ajusta monto y plazo', (
+      t,
+    ) async {
+      phone(t);
+      await t.pumpWidget(const ProviderScope(child: RamasApp()));
+      router.go('/plan/objetivo');
+      await t.pumpAndSettle();
+
+      await t.enterText(
+        find.byType(TextField),
+        'Juntar US\$4.000 en 10 meses para cambiar la compu',
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Usamos US\$4.000 en 10 meses · ajustá abajo si querés.'),
+        findsOneWidget,
+      );
+      expect(find.text('US\$4.000'), findsOneWidget);
+      expect(find.text('10 meses'), findsOneWidget);
+    });
+
+    testWidgets(
+      'resultado muestra baseline, fuente de datos y cotización dinámicos',
+      (t) async {
+        phone(t);
+        final repo = _CustomSimRepo();
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [repositoryProvider.overrideWithValue(repo)],
+            child: const MaterialApp(home: PlanResultadoScreen(PlanRule.demo)),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Tus movimientos reales'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'Extracto belo · jun–nov · Dólar MEP oficial · jun–nov.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
+}
+
+class _CustomSimRepo extends DemoRepository {
+  @override
+  Future<PlanResult> testPlan(PlanRule r) async => const PlanResult(
+    months: ['jun', 'jul', 'ago', 'sep', 'oct', 'nov'],
+    hecho: [1000, 1100, 1200, 1300, 1400, 1500],
+    conPlan: [1040, 1160, 1280, 1400, 1520, 1650],
+    scenarios: [('El dólar sube 10 %', 50)],
+    baselineLabel: 'Tus movimientos reales',
+    dataSource: 'Extracto belo · jun–nov',
+    rateSource: 'Dólar MEP oficial · jun–nov',
+  );
 }

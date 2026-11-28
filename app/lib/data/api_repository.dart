@@ -408,6 +408,8 @@ HistoryItem historyFromJson(Map<String, dynamic> j) => HistoryItem(
 
 PlanResult planResultFromJson(Map<String, dynamic> j) {
   List<num> nums(Object? v) => v is List ? [for (final e in v) _num(e)] : [];
+  String text(Object? v, String fallback) =>
+      v is String && v.trim().isNotEmpty ? v.trim() : fallback;
   return PlanResult(
     months: [for (final m in (j['months'] as List? ?? const [])) '$m'],
     hecho: nums(j['hecho']),
@@ -416,5 +418,8 @@ PlanResult planResultFromJson(Map<String, dynamic> j) {
       for (final s in _list(j['scenarios']))
         ('${s['label'] ?? ''}', _num(s['delta'])),
     ],
+    baselineLabel: text(j['baseline_label'], 'Lo que hiciste'),
+    dataSource: text(j['data_source'], 'Cuenta de ejemplo · jun–nov'),
+    rateSource: text(j['rate_source'], 'Dólar MEP · jun–nov'),
   );
 }
