@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
@@ -10,6 +11,7 @@ import '../../data/templates.dart';
 import '../../state/providers.dart';
 import '../components/activation_sheet.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
@@ -28,22 +30,25 @@ class PlanResultadoScreen extends ConsumerStatefulWidget {
 
 class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
   late final List<PlanRule> _others = widget.compare.take(2).toList();
+  bool _activating = false;
 
   PlanRule get rule => widget.rule;
 
   Future<void> _activate() async {
-    final messenger = ScaffoldMessenger.of(context);
+    if (_activating) return;
     final router = GoRouter.of(context);
-    if (!await showActivationSheet(context, rule)) return;
-    await mutate(ref, (repo) => repo.activate(rule));
-    router.go('/planes');
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text(
+    if (!await showActivationSheet(context, rule) || !mounted) return;
+    setState(() => _activating = true);
+    final ok = await act<void>(
+      context,
+      ref,
+      (repo) => repo.activate(rule),
+      done: (_) =>
           'Tu plan quedó activo. Te pediremos OK antes de cada movimiento.',
-        ),
-      ),
     );
+    if (!mounted) return;
+    setState(() => _activating = false);
+    if (ok) router.go('/planes');
   }
 
   Future<void> _addBranch() async {
@@ -66,6 +71,46 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
     ];
     return RamasScaffold(
       back: true,
+      wide: true,
+      // Escritorio: el resultado en cifras, las reglas y en qué paso estás.
+      aside: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (r != null) ...[
+            DeskSection(
+              'EN NÚMEROS',
+              child: DeskStats([
+                DeskStat(
+                  '${r.monthly.where((d) => d > 0).length} de ${r.months.length}',
+                  'meses en que ganó',
+                ),
+                DeskStat(money(r.conPlan.last), 'terminarías con'),
+                DeskStat(
+                  money(
+                    r.monthly.reduce((a, b) => a > b ? a : b),
+                    signed: true,
+                  ),
+                  'mejor mes',
+                ),
+                DeskStat(
+                  money(
+                    r.monthly.reduce((a, b) => a < b ? a : b),
+                    signed: true,
+                  ),
+                  'peor mes',
+                ),
+              ]),
+            ),
+            const SizedBox(height: 28),
+          ],
+          DeskSection(
+            'LO QUE RESPETARÍA TU AGENTE',
+            child: DeskKeyValues(planRows(rule)),
+          ),
+          const SizedBox(height: 28),
+          const PlanStepsAside(2),
+        ],
+      ),
       bottom: r == null
           ? null
           : Row(
@@ -82,7 +127,11 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                 ),
                 Expanded(
                   flex: 2,
-                  child: RamasButton('Activar mi plan', onPressed: _activate),
+                  child: RamasButton(
+                    'Activar mi plan',
+                    loading: _activating,
+                    onPressed: _activate,
+                  ),
                 ),
               ],
             ),
@@ -109,12 +158,25 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                     SizedBox(
                       height: 60,
                       child: r == null
-                          ? null
+                          ? (res.isLoading
+                                ? const Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: SkeletonBox(
+                                      width: 160,
+                                      height: 46,
+                                      onViolet: true,
+                                    ),
+                                  )
+                                : null)
                           : CountUp(r.ganancia, signed: true, style: big()),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      (r?.ganancia ?? 0) < 0
+                      r == null
+                          ? (res.isLoading
+                                ? 'Probando tu plan con tus últimos 6 meses…'
+                                : '')
+                          : r.ganancia < 0
                           ? 'menos que lo que hiciste: este plan habría perdido'
                           : 'más que lo que hiciste, si hubieras usado este plan',
                       style: sans(13.5, color: RamasColors.onViolet),
@@ -128,96 +190,107 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
         ],
       ),
       body: res.ui(
+        loading: const Skeleton(rows: Skeleton.chart),
         (r) => ListView(
           padding: const EdgeInsets.only(bottom: 16),
           children: [
-            const _Title('Comparación', 'Tu plata, mes a mes'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                const LegendDot(RamasColors.ochre, 'Lo que hiciste'),
-                LegendDot(RamasColors.violet, shortName(rule)),
-                for (final (o, _, c) in others) LegendDot(c, shortName(o)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Tocá la gráfica para ver cada mes.',
-              style: sans(13, color: RamasColors.inkSoft),
-            ),
-            const SizedBox(height: 12),
-            FadeSlideIn(
-              i: 1,
-              child: Semantics(
-                label:
-                    'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
-                    'lo que hiciste terminó en ${money(r.hecho.last)}.',
-                child: PlanLineChart(
-                  r,
-                  others: [
-                    for (final (o, or, c) in others)
-                      (shortName(o), or.conPlan, c),
+            // En pantallas anchas: la comparación grande a la izquierda y el
+            // detalle mes a mes y los escenarios a la derecha.
+            AdaptiveColumns(
+              primary: [
+                const _Title('Comparación', 'Tu plata, mes a mes'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 6,
+                  children: [
+                    const LegendDot(RamasColors.ochre, 'Lo que hiciste'),
+                    LegendDot(RamasColors.violet, shortName(rule)),
+                    for (final (o, _, c) in others) LegendDot(c, shortName(o)),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (others.isNotEmpty) ...[
-              _BranchTable(
-                rows: [
-                  (rule, r, RamasColors.violet),
-                  for (final o in others) o,
+                const SizedBox(height: 4),
+                Text(
+                  'Tocá la gráfica para ver cada mes.',
+                  style: sans(13, color: RamasColors.inkSoft),
+                ),
+                const SizedBox(height: 12),
+                FadeSlideIn(
+                  i: 1,
+                  child: Semantics(
+                    label:
+                        'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
+                        'lo que hiciste terminó en ${money(r.hecho.last)}.',
+                    child: PlanLineChart(
+                      r,
+                      others: [
+                        for (final (o, or, c) in others)
+                          (shortName(o), or.conPlan, c),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (others.isNotEmpty) ...[
+                  _BranchTable(
+                    rows: [
+                      (rule, r, RamasColors.violet),
+                      for (final o in others) o,
+                    ],
+                    onRemove: (o) => setState(() => _others.remove(o)),
+                  ),
+                  const SizedBox(height: 10),
                 ],
-                onRemove: (o) => setState(() => _others.remove(o)),
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (_others.length < 2)
-              RamasButton(
-                others.isEmpty ? 'Comparar con otra rama' : 'Sumar otra rama',
-                kind: RamasButtonKind.soft,
-                onPressed: _addBranch,
-              ),
-            const SizedBox(height: 24),
-            const _Title('Mes a mes', '¿Ganó tu plan?'),
-            const SizedBox(height: 4),
-            Text(
-              'Violeta: ganó ese mes. Coral: perdió.',
-              style: sans(13, color: RamasColors.inkSoft),
-            ),
-            const SizedBox(height: 12),
-            FadeSlideIn(
-              i: 2,
-              child: Semantics(
-                label:
-                    'Columnas: tu plan ganó en ${r.monthly.where((d) => d > 0).length} de ${r.months.length} meses.',
-                child: MonthlyDiffChart(r),
-              ),
-            ),
-            const SizedBox(height: 24),
-            const _Title('Si el futuro cambia', 'Próximos 3 meses'),
-            const SizedBox(height: 4),
-            Text(
-              'Tu plan no siempre gana. Así se vería.',
-              style: sans(14.5, color: RamasColors.inkSoft),
-            ),
-            const SizedBox(height: 14),
-            FadeSlideIn(
-              i: 3,
-              child: Semantics(
-                label: [
-                  for (final (n, v) in r.scenarios)
-                    '$n: ${money(v, signed: true)}',
-                ].join('. '),
-                child: ScenarioBars(r.scenarios),
-              ),
-            ),
-            Text(
-              'Simulación con datos de ejemplo · cotización dólar–peso de jun a nov. '
-              'El pasado no garantiza el futuro. No es una recomendación de inversión.',
-              style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
+                if (_others.length < 2)
+                  RamasButton(
+                    others.isEmpty
+                        ? 'Comparar con otra rama'
+                        : 'Sumar otra rama',
+                    kind: RamasButtonKind.soft,
+                    onPressed: _addBranch,
+                  ),
+              ],
+              secondary: [
+                const SizedBox(height: 24),
+                const _Title('Mes a mes', '¿Ganó tu plan?'),
+                const SizedBox(height: 4),
+                Text(
+                  'Violeta: ganó ese mes. Coral: perdió.',
+                  style: sans(13, color: RamasColors.inkSoft),
+                ),
+                const SizedBox(height: 12),
+                FadeSlideIn(
+                  i: 2,
+                  child: Semantics(
+                    label:
+                        'Columnas: tu plan ganó en ${r.monthly.where((d) => d > 0).length} de ${r.months.length} meses.',
+                    child: MonthlyDiffChart(r),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const _Title('Si el futuro cambia', 'Próximos 3 meses'),
+                const SizedBox(height: 4),
+                Text(
+                  'Tu plan no siempre gana. Así se vería.',
+                  style: sans(14.5, color: RamasColors.inkSoft),
+                ),
+                const SizedBox(height: 14),
+                FadeSlideIn(
+                  i: 3,
+                  child: Semantics(
+                    label: [
+                      for (final (n, v) in r.scenarios)
+                        '$n: ${money(v, signed: true)}',
+                    ].join('. '),
+                    child: ScenarioBars(r.scenarios),
+                  ),
+                ),
+                Text(
+                  'Simulación con datos de ejemplo · cotización dólar–peso de jun a nov. '
+                  'El pasado no garantiza el futuro. No es una recomendación de inversión.',
+                  style: sans(13.5, color: RamasColors.inkSoft, height: 1.4),
+                ),
+              ],
             ),
           ],
         ),

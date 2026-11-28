@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/app_error.dart';
 import '../../data/repository.dart';
 import '../../state/providers.dart';
 import 'brand.dart';
 import 'ramas_button.dart';
+import 'states.dart';
 
 /// Eventos del simulador (§4.4, solo demo): lo que en real pasaría solo.
 final _events =
@@ -83,13 +85,9 @@ Future<void> showDemoPanel(
                   borderRadius: BorderRadius.circular(RamasRadius.s),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(RamasRadius.s),
-                    onTap: () async {
-                      final messenger = ScaffoldMessenger.of(context);
+                    onTap: () {
                       Navigator.pop(c);
-                      final msg = await mutate(ref, run);
-                      messenger
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(SnackBar(content: Text(msg)));
+                      act<String>(context, ref, run, done: (msg) => msg);
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -124,16 +122,20 @@ Future<void> showDemoPanel(
           RamasButton(
             'Reiniciar demo',
             kind: RamasButtonKind.soft,
-            onPressed: () {
+            onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
+              final router = GoRouter.of(context);
               Navigator.pop(c);
-              ref.invalidate(repositoryProvider); // cuenta de ejemplo nueva
-              context.go('/inicio');
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Demo reiniciada: cuenta de ejemplo nueva.'),
-                ),
-              );
+              try {
+                await resetDemo(ref); // cuenta de ejemplo nueva
+                router.go('/inicio');
+                showNotice(
+                  messenger,
+                  'Demo reiniciada: cuenta de ejemplo nueva.',
+                );
+              } on Object catch (e) {
+                showNotice(messenger, AppError.from(e).message, error: true);
+              }
             },
           ),
         ],

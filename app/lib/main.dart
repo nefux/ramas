@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/env.dart';
+import 'core/layout.dart';
 import 'core/router.dart';
 import 'core/theme/theme.dart';
 import 'core/theme/tokens.dart';
@@ -45,19 +46,32 @@ class RamasApp extends StatelessWidget {
     title: 'Ramas',
     theme: buildTheme(),
     routerConfig: router,
-    // En pantallas anchas (web) la app se ve como el teléfono de los diseños.
+    // Responsive (clases de tamaño M3, ver core/layout.dart): la app ocupa la
+    // ventana; en monitores gigantes se centra con un máximo de [maxAppWidth].
     builder: (context, child) {
-      final size = MediaQuery.sizeOf(context);
-      if (size.width < 600) return child!;
+      final width = MediaQuery.sizeOf(context).width;
+      final theme = Theme.of(context);
+      Widget app = child!;
+      // Avisos de abajo: en pantallas anchas, una tarjeta angosta, no una franja.
+      if (!WindowSize.of(width).isCompact) {
+        app = Theme(
+          data: theme.copyWith(
+            snackBarTheme: theme.snackBarTheme.copyWith(width: 520),
+          ),
+          child: app,
+        );
+      }
+      if (width <= maxAppWidth) return app;
       return ColoredBox(
-        color: const Color(0xFFE9E3F7),
+        color: RamasColors.violet,
         child: Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(RamasRadius.l),
-            child: SizedBox(
-              width: 400,
-              height: (size.height - 32).clamp(560, 860),
-              child: child,
+          child: SizedBox(
+            width: maxAppWidth,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                size: Size(maxAppWidth, MediaQuery.sizeOf(context).height),
+              ),
+              child: app,
             ),
           ),
         ),

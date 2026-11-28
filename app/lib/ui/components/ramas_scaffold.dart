@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/theme/tokens.dart';
 
 /// Alto de la cabecera más alta (Inicio: logo, etiqueta, cifra grande y texto).
@@ -17,36 +18,63 @@ class RamasScaffold extends StatelessWidget {
     required this.body,
     this.back = false,
     this.bottom,
+    this.wide = false,
+    this.aside,
   });
   final Widget header;
   final Widget body;
   final bool back;
   final Widget? bottom;
 
+  /// El detalle se arma en dos columnas ([AdaptiveColumns]) y puede ocupar más
+  /// ancho en pantallas grandes. Si no, una columna con ancho de lectura.
+  final bool wide;
+
+  /// Solo escritorio: va en el panel violeta, debajo de la cabecera, para
+  /// aprovechar el alto (lista de pendientes, línea de tiempo, filtros…).
+  /// En teléfono y tablet no se muestra: ese contenido ya está en [body].
+  final Widget? aside;
+
   static const _r = Radius.circular(RamasRadius.m);
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: RamasColors.violet,
-    body: SafeArea(
+    body: WindowSizeBuilder(
+      builder: (context, size) => PaneScope(
+        twoPane: size.isTwoPane,
+        child: size.isTwoPane ? _twoPane(context) : _stacked(context, size),
+      ),
+    ),
+  );
+
+  Widget _backButton(BuildContext context) => IconButton(
+    tooltip: 'Volver',
+    style: IconButton.styleFrom(
+      backgroundColor: RamasColors.cream.withValues(alpha: .14),
+      foregroundColor: RamasColors.cream,
+    ),
+    onPressed: () => context.canPop() ? context.pop() : context.go('/inicio'),
+    icon: const Icon(Icons.arrow_back_rounded),
+  );
+
+  /// Teléfono y tablet parada: cabecera arriba, tarjeta abajo. En tablet el
+  /// contenido se centra con ancho de lectura en vez de estirarse.
+  Widget _stacked(BuildContext context, WindowSize size) {
+    final side = size.isCompact ? 22.0 : 40.0;
+    final cardSide = size.isCompact ? 8.0 : 24.0;
+    Widget limit(Widget child) =>
+        size.isCompact ? child : Readable(maxWidth: 720, child: child);
+    return SafeArea(
       bottom: false,
       child: Column(
         children: [
           if (back)
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: IconButton(
-                  tooltip: 'Volver',
-                  style: IconButton.styleFrom(
-                    backgroundColor: RamasColors.cream.withValues(alpha: .14),
-                    foregroundColor: RamasColors.cream,
-                  ),
-                  onPressed: () =>
-                      context.canPop() ? context.pop() : context.go('/inicio'),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
+                child: _backButton(context),
               ),
             ),
           Expanded(
@@ -54,30 +82,38 @@ class RamasScaffold extends StatelessWidget {
               headerSliverBuilder: (context, _) => [
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(22, back ? 6 : 24, 22, 26),
+                    padding: EdgeInsets.fromLTRB(side, back ? 6 : 24, side, 26),
                     // Alto mínimo común: la tarjeta empieza a la misma altura en todas las pestañas.
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         minWidth: double.infinity,
                         minHeight: headerMinHeight,
                       ),
-                      child: Align(alignment: Alignment.topLeft, child: header),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: limit(header),
+                      ),
                     ),
                   ),
                 ),
               ],
               // Parte de arriba de la tarjeta: lo que se desplaza.
               body: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: EdgeInsets.symmetric(horizontal: cardSide),
                 child: Container(
                   width: double.infinity,
                   clipBehavior: Clip.antiAlias,
-                  padding: const EdgeInsets.fromLTRB(14, 22, 14, 0),
+                  padding: EdgeInsets.fromLTRB(
+                    size.isCompact ? 14 : 28,
+                    22,
+                    size.isCompact ? 14 : 28,
+                    0,
+                  ),
                   decoration: const BoxDecoration(
                     color: RamasColors.cream,
                     borderRadius: BorderRadius.vertical(top: _r),
                   ),
-                  child: body,
+                  child: limit(body),
                 ),
               ),
             ),
@@ -85,9 +121,9 @@ class RamasScaffold extends StatelessWidget {
           // Parte de abajo de la tarjeta, fija: acción principal y esquinas redondeadas.
           Padding(
             padding: EdgeInsets.fromLTRB(
-              8,
+              cardSide,
               0,
-              8,
+              cardSide,
               8 + MediaQuery.paddingOf(context).bottom,
             ),
             child: Container(
@@ -102,11 +138,125 @@ class RamasScaffold extends StatelessWidget {
                     ? null
                     : const Border(top: BorderSide(color: RamasColors.border)),
               ),
-              child: bottom,
+              child: bottom == null ? null : limit(bottom!),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Laptop y monitor: resumen violeta a la izquierda (siempre a la vista) y
+  /// detalle crema a la derecha, con la acción principal fija abajo del detalle.
+  Widget _twoPane(BuildContext context) => SafeArea(
+    child: LayoutBuilder(
+      builder: (context, box) {
+        // El resumen ocupa lo justo; el resto de la pantalla es para el detalle.
+        final pane = (box.maxWidth * .3).clamp(340.0, 440.0);
+        final bodyWidth = wide ? maxWideWidth : maxReadableWidth;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: pane,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (back)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
+                      child: _backButton(context),
+                    ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(32, back ? 16 : 36, 28, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(alignment: Alignment.topLeft, child: header),
+                          if (aside != null) ...[
+                            const SizedBox(height: 32),
+                            aside!,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: const BoxDecoration(
+                    color: RamasColors.cream,
+                    borderRadius: BorderRadius.all(_r),
+                  ),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(32, 32, 32, 0),
+                          child: Readable(maxWidth: bodyWidth, child: body),
+                        ),
+                      ),
+                      if (bottom != null)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(32, 14, 32, 18),
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: RamasColors.border),
+                            ),
+                          ),
+                          child: Readable(
+                            maxWidth: bodyWidth,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              // La acción no se estira de punta a punta.
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 560,
+                                ),
+                                child: bottom,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
+}
+
+/// Le dice al contenido si la pantalla está en dos paneles (escritorio), para
+/// no repetir lo que ya muestra el [RamasScaffold.aside].
+class PaneScope extends InheritedWidget {
+  const PaneScope({super.key, required this.twoPane, required super.child});
+  final bool twoPane;
+
+  static bool twoPaneOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaneScope>()?.twoPane ?? false;
+
+  @override
+  bool updateShouldNotify(PaneScope old) => old.twoPane != twoPane;
+}
+
+/// Muestra [child] solo en teléfono y tablet (en escritorio vive en el aside).
+class OnlyStacked extends StatelessWidget {
+  const OnlyStacked({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      PaneScope.twoPaneOf(context) ? const SizedBox.shrink() : child;
 }

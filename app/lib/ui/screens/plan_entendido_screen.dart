@@ -8,6 +8,7 @@ import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
@@ -30,6 +31,7 @@ class _State extends ConsumerState<PlanEntendidoScreen> {
     final rule = _edited ?? parsed.value;
     return RamasScaffold(
       back: true,
+      aside: const PlanStepsAside(1), // escritorio: en qué paso estás
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
@@ -351,6 +353,7 @@ class _RamaState extends State<PlanRamaScreen> {
   @override
   Widget build(BuildContext context) => RamasScaffold(
     back: true,
+    aside: const PlanStepsAside(1), // escritorio: en qué paso estás
     header: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,

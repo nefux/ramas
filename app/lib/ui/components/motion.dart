@@ -39,13 +39,18 @@ class CountUp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cents = value != value.roundToDouble();
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value.toDouble()),
-      duration: motion(context, 900),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, _) => Text(
-        money(cents ? (v * 100).round() / 100 : v.round(), signed: signed),
-        style: style,
+    // Si no entra (panel angosto, letra grande), se achica en vez de cortarse.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: value.toDouble()),
+        duration: motion(context, 900),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, _) => Text(
+          money(cents ? (v * 100).round() / 100 : v.round(), signed: signed),
+          style: style,
+        ),
       ),
     );
   }

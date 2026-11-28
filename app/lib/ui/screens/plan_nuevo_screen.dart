@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 
@@ -33,6 +34,7 @@ class _State extends State<PlanNuevoScreen> {
   @override
   Widget build(BuildContext context) => RamasScaffold(
     back: true,
+    aside: const PlanStepsAside(0), // escritorio: en qué paso estás
     header: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,

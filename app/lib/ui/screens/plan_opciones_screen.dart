@@ -9,6 +9,7 @@ import '../../data/models.dart';
 import '../../data/suggestions.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/motion_extra.dart';
 import '../components/option_row.dart';
 import '../components/ramas_scaffold.dart';
@@ -166,6 +167,7 @@ class PlanSugeridosScreen extends ConsumerWidget {
     final profile = ref.watch(profileProvider);
     return RamasScaffold(
       back: true,
+      aside: const PlanStepsAside(0), // escritorio: en qué paso estás
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
@@ -316,6 +318,7 @@ class PlanPersonalizarScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RamasScaffold(
     back: true,
+    aside: const PlanStepsAside(0), // escritorio: en qué paso estás
     header: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
