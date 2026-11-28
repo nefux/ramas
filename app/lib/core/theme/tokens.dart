@@ -19,6 +19,9 @@ abstract final class RamasColors {
   static const ochre = Color(0xFFC08A3E); // lo que hiciste
   static const amberSoft = Color(0xFFFFF3D6);
   static const greenSoft = Color(0xFFE4F5EA);
+  static const coralDeep = Color(
+    0xFFB4442A,
+  ); // avisos de error (texto blanco legible)
   static const coralSoft = Color(0xFFFCE7E1);
   static const violetSoft = Color(0xFFECE4FF);
 }

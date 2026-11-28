@@ -1,0 +1,326 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ramas/data/api_repository.dart';
+import 'package:ramas/data/app_error.dart';
+import 'package:ramas/data/models.dart';
+
+/// Servidor falso: responde según método + ruta y guarda lo que recibió.
+class FakeAdapter implements HttpClientAdapter {
+  FakeAdapter(this.routes);
+  final Map<String, (int, Object?) Function(RequestOptions)> routes;
+  final calls = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions o,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    calls.add(o);
+    final key = '${o.method} ${o.uri.path}';
+    final handler = routes[key];
+    if (handler == null) {
+      throw DioException.connectionError(
+        requestOptions: o,
+        reason: 'sin ruta $key',
+      );
+    }
+    final (status, body) = handler(o);
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+const _proposal = {
+  'id': 'p_1',
+  'title': r'Llegó tu cobro de US$1.200',
+  'action': r'Guardar US$360 en dólares',
+  'done_title': r'Guardaste US$360 en dólares',
+  'rejected_title': r'No guardaste US$360',
+  'lines': [
+    {
+      'label': 'Queda en pesos',
+      'sub': 'para tus gastos',
+      'amount': 840.0,
+      'main': false,
+    },
+    {'label': 'A dólares', 'sub': 'tu plan', 'amount': 360.0, 'main': true},
+  ],
+  'reason': 'Tu plan dice: **guardar el 30 %**.',
+  'rate': 1280.0,
+  'expires_at': '2026-11-29T12:00:00Z',
+  'd_pesos': -360.0,
+  'd_dolares': 360.0,
+  'd_rend': 0,
+};
+
+const _simulation = {
+  'simulation_hash': 'abc123',
+  'months': ['jun', 'jul'],
+  'hecho': [1000, 1100],
+  'con_plan': [1040, 1160],
+  'scenarios': [
+    {'label': 'Si el dólar sube', 'delta': 30},
+  ],
+};
+
+(ApiRepository, FakeAdapter) build(
+  Map<String, (int, Object?) Function(RequestOptions)> routes, {
+  TokenSource? token,
+}) {
+  final adapter = FakeAdapter(routes);
+  final dio = Dio(BaseOptions(baseUrl: 'https://api.test/api'))
+    ..httpClientAdapter = adapter;
+  return (
+    ApiRepository(dio: dio, token: token ?? ({refresh = false}) async => 'jwt'),
+    adapter,
+  );
+}
+
+void main() {
+  test('lee la cuenta y manda el JWT', () async {
+    final (repo, fake) = build({
+      'GET /api/account': (_) => (
+        200,
+        {
+          'pesos': 788.0,
+          'dolares': 871.0,
+          'rendimiento': 415.0,
+          'rate': 1280.0,
+          'mode': 'demo',
+        },
+      ),
+    });
+    final a = await repo.account();
+    expect(a.total, 2074);
+    expect(a.rate, 1280);
+    expect(fake.calls.single.headers['Authorization'], 'Bearer jwt');
+  });
+
+  test('traduce propuestas, historial y planes', () async {
+    final (repo, _) = build({
+      'GET /api/proposals': (_) => (
+        200,
+        {
+          'proposals': [_proposal],
+        },
+      ),
+      'GET /api/history': (_) => (
+        200,
+        {
+          'items': [
+            {
+              'id': 'h1',
+              'day': '3 nov',
+              'time': '09:20',
+              'title': 'Guardaste',
+              'sub': 'De tu cobro',
+              'amount': 360.0,
+              'status': 'done',
+              'icon': 'guardar',
+              'why': 'Tu plan',
+              'kv': [
+                {'key': 'Cuánto', 'value': r'US$360'},
+              ],
+              'tech': 'op',
+            },
+          ],
+        },
+      ),
+      'GET /api/plans/active': (_) => (
+        200,
+        {
+          'plan': {
+            'rule': {
+              'kind': 'save_goal',
+              'value': 25.0,
+              'limit': 500.0,
+              'cushion': 200000.0,
+              'goal': 3000.0,
+            },
+            'since': '1 oct',
+            'paused': true,
+          },
+        },
+      ),
+      'GET /api/plans/past': (_) => (
+        200,
+        {
+          'past_plans': [
+            {
+              'rule': {'kind': 'save_pct', 'value': 20},
+              'since': '1 jun',
+              'until': '30 sep',
+            },
+          ],
+        },
+      ),
+    });
+    final p = (await repo.proposals()).single;
+    expect(p.amount, 360);
+    expect(p.lines.first.$1, 'Queda en pesos');
+    expect(p.expiresAt.isUtc, isFalse);
+
+    final h = (await repo.history()).single;
+    expect(h.status, HistoryStatus.done);
+    expect(h.icon, HistoryIcon.guardar);
+    expect(h.kv.single, ('Cuánto', r'US$360'));
+
+    final plan = await repo.plan();
+    expect(plan!.paused, isTrue);
+    expect(
+      plan.rule,
+      const PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 3000),
+    );
+    expect((await repo.pastPlans()).single.until, '30 sep');
+  });
+
+  test('sin plan activo devuelve null', () async {
+    final (repo, _) = build({
+      'GET /api/plans/active': (_) => (200, {'plan': null}),
+    });
+    expect(await repo.plan(), isNull);
+  });
+
+  test('activar usa el simulation_hash de la simulación', () async {
+    final (repo, fake) = build({
+      'POST /api/plans/simulate': (_) => (200, _simulation),
+      'POST /api/plans/activate': (_) => (200, {'plan': null}),
+    });
+    final r = await repo.testPlan(PlanRule.demo);
+    expect(r.ganancia, 60);
+    await repo.activate(PlanRule.demo);
+    final body = fake.calls.last.data as Map;
+    expect(body['simulation_hash'], 'abc123');
+    expect((body['rule'] as Map)['kind'], 'save_pct');
+  });
+
+  test('activar sin simular antes, simula primero', () async {
+    final (repo, fake) = build({
+      'POST /api/plans/simulate': (_) => (200, _simulation),
+      'POST /api/plans/activate': (_) => (200, {'plan': null}),
+    });
+    await repo.activate(PlanRule.demo);
+    expect(fake.calls.map((c) => c.uri.path), [
+      '/api/plans/simulate',
+      '/api/plans/activate',
+    ]);
+  });
+
+  test('aprobar manda idempotency_key', () async {
+    final (repo, fake) = build({
+      'POST /api/proposals/p_1/approve': (_) =>
+          (200, {'status': 'executed', 'message': 'Listo'}),
+    });
+    await repo.approve('p_1');
+    expect(
+      (fake.calls.single.data as Map)['idempotency_key'],
+      startsWith('p_1-'),
+    );
+  });
+
+  test('un 409 llega con el mensaje del backend', () async {
+    final (repo, _) = build({
+      'POST /api/proposals/p_1/approve': (_) => (
+        409,
+        {
+          'status': 'expired',
+          'message': 'Esta propuesta venció. No se movió plata.',
+        },
+      ),
+    });
+    await expectLater(
+      repo.approve('p_1'),
+      throwsA(
+        isA<AppError>()
+            .having((e) => e.kind, 'kind', AppErrorKind.conflict)
+            .having((e) => e.message, 'message', contains('venció')),
+      ),
+    );
+  });
+
+  test('sin conexión: error offline con mensaje simple', () async {
+    final (repo, _) = build({});
+    await expectLater(
+      repo.account(),
+      throwsA(
+        isA<AppError>()
+            .having((e) => e.kind, 'kind', AppErrorKind.offline)
+            .having((e) => e.isConnection, 'isConnection', isTrue),
+      ),
+    );
+  });
+
+  test('un 401 pide un token nuevo y reintenta una vez', () async {
+    var refreshed = false;
+    final (repo, fake) = build(
+      {
+        'GET /api/account': (o) => o.headers['Authorization'] == 'Bearer nuevo'
+            ? (200, {'pesos': 1, 'dolares': 2, 'rendimiento': 3, 'rate': 1000})
+            : (401, {'detail': 'Tu sesión venció.'}),
+      },
+      token: ({refresh = false}) async {
+        if (refresh) refreshed = true;
+        return refreshed ? 'nuevo' : 'viejo';
+      },
+    );
+    final a = await repo.account();
+    expect(a.total, 6);
+    expect(refreshed, isTrue);
+    expect(fake.calls.length, 2);
+  });
+
+  test(
+    'interpretar: no entendido → null; sin servidor → parser local',
+    () async {
+      final (repo, _) = build({
+        'POST /api/plans/interpret': (_) => (
+          200,
+          {'understood': false, 'rule': null, 'ask': '¿Cuánto querés guardar?'},
+        ),
+      });
+      expect(await repo.interpret('hola'), isNull);
+
+      final (offline, _) = build({});
+      expect(
+        await offline.interpret('Guardar el 30 % de lo que cobro en dólares'),
+        PlanRule.demo,
+      );
+    },
+  );
+
+  test('eventos del simulador devuelven el mensaje del backend', () async {
+    final (repo, fake) = build({
+      'POST /api/events/income': (_) =>
+          (200, {'message': 'Llegó tu cobro.', 'proposals_created': 1}),
+      'POST /api/events/rate': (_) => (
+        200,
+        {'message': 'El dólar subió.', 'rate': 1344, 'proposals_created': 0},
+      ),
+      'POST /api/events/tick': (_) => (
+        200,
+        {
+          'message': 'Pasaron 7 días.',
+          'proposals_expired': 0,
+          'proposals_created': 0,
+        },
+      ),
+    });
+    expect(await repo.income(1200), 'Llegó tu cobro.');
+    expect(await repo.rateChange(.05), 'El dólar subió.');
+    expect(await repo.tick(7), 'Pasaron 7 días.');
+    expect((fake.calls[0].data as Map)['amount_usd'], 1200);
+    expect((fake.calls[1].data as Map)['delta_pct'], .05);
+  });
+}

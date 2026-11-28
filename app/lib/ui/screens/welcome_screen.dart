@@ -1,23 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../state/providers.dart';
 import '../components/brand.dart';
 import '../components/how_it_works.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
+import '../components/states.dart';
 
 /// Bienvenida animada: el logo se dibuja (continúa el splash) y entra el texto.
-class WelcomeScreen extends StatefulWidget {
+class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
   @override
-  State<WelcomeScreen> createState() => _WelcomeState();
+  ConsumerState<WelcomeScreen> createState() => _WelcomeState();
 }
 
-class _WelcomeState extends State<WelcomeScreen>
+class _WelcomeState extends ConsumerState<WelcomeScreen>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(vsync: this);
+  bool _connecting = false;
+
+  /// Abre sesión y prueba el backend; si no responde, entra igual con la cuenta local.
+  Future<void> _start() async {
+    if (_connecting) return;
+    setState(() => _connecting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final s = await ref.read(dataSourceProvider.notifier).connect();
+    if (!mounted) return;
+    setState(() => _connecting = false);
+    router.go('/inicio');
+    if (s.isFallback) {
+      showNotice(
+        messenger,
+        '${s.fallbackReason} Mientras tanto, usás una cuenta de ejemplo en este teléfono.',
+        error: true,
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -54,6 +78,8 @@ class _WelcomeState extends State<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     final logo = _iv(0, .45), deco = _iv(.2, 1);
+    final wide = !context.windowSize.isCompact;
+    final decoSize = wide ? 620.0 : 320.0;
     return Scaffold(
       backgroundColor: RamasColors.violet,
       body: Column(
@@ -63,14 +89,14 @@ class _WelcomeState extends State<WelcomeScreen>
             child: Stack(
               children: [
                 Positioned(
-                  right: -50,
-                  bottom: -90,
+                  right: wide ? -decoSize * .12 : -50,
+                  bottom: wide ? -decoSize * .2 : -90,
                   child: Opacity(
                     opacity: .16,
                     child: AnimatedBuilder(
                       animation: deco,
                       builder: (_, _) => CustomPaint(
-                        size: const Size.square(320),
+                        size: Size.square(decoSize),
                         painter: LogoPainter(
                           Colors.transparent,
                           RamasColors.lime,
@@ -83,10 +109,16 @@ class _WelcomeState extends State<WelcomeScreen>
                 SafeArea(
                   child: LayoutBuilder(
                     builder: (context, box) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(30, 30, 30, 26),
+                      // En pantallas anchas, una columna de lectura centrada.
+                      padding: EdgeInsets.fromLTRB(
+                        wide ? ((box.maxWidth - 560) / 2).clamp(40, 2000) : 30,
+                        wide ? 48 : 30,
+                        wide ? ((box.maxWidth - 560) / 2).clamp(40, 2000) : 30,
+                        wide ? 40 : 26,
+                      ),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          minHeight: box.maxHeight - 56,
+                          minHeight: box.maxHeight - (wide ? 88 : 56),
                         ),
                         child: IntrinsicHeight(
                           child: Column(
@@ -114,7 +146,7 @@ class _WelcomeState extends State<WelcomeScreen>
                                 .65,
                                 Text.rich(
                                   TextSpan(
-                                    style: h3(size: 44),
+                                    style: h3(size: wide ? 60 : 44),
                                     children: const [
                                       TextSpan(text: 'Probá tu plan\n'),
                                       TextSpan(
@@ -148,7 +180,8 @@ class _WelcomeState extends State<WelcomeScreen>
                                 RamasButton(
                                   'Probar con cuenta de ejemplo',
                                   kind: RamasButtonKind.onViolet,
-                                  onPressed: () => context.go('/inicio'),
+                                  loading: _connecting,
+                                  onPressed: _start,
                                 ),
                               ),
                               const SizedBox(height: 10),

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/charts.dart';
 import '../components/demo_panel.dart';
 import '../components/how_it_works.dart';
@@ -26,13 +28,16 @@ class InicioScreen extends ConsumerWidget {
     final pending = ref.watch(proposalsProvider).value ?? const <Proposal>[];
     final hidden = ref.watch(hideAmountsProvider);
     return RamasScaffold(
+      wide: true,
+      aside: const _InicioAside(),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
           Row(
             children: [
-              const RamasLogo(size: 28),
+              // Con riel, el logo ya está en el riel.
+              if (!context.windowSize.hasRail) const RamasLogo(size: 28),
               const Spacer(),
               const DemoButton(),
               IconButton(
@@ -53,7 +58,16 @@ class InicioScreen extends ConsumerWidget {
               children: [
                 Flexible(
                   child: !acc.hasValue
-                      ? const SizedBox.shrink()
+                      ? (acc.isLoading
+                            ? const Align(
+                                alignment: Alignment.centerLeft,
+                                child: SkeletonBox(
+                                  width: 190,
+                                  height: 46,
+                                  onViolet: true,
+                                ),
+                              )
+                            : const SizedBox.shrink())
                       : Masked(
                           hidden: hidden,
                           text: money(acc.requireValue.total),
@@ -75,57 +89,88 @@ class InicioScreen extends ConsumerWidget {
               ],
             ),
           ),
-          Text(
-            acc.hasValue
-                ? 'todo en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
-                : '',
-            style: sans(13.5, color: RamasColors.onViolet),
-          ),
+          if (!acc.hasValue && acc.isLoading)
+            const SkeletonBox(width: 170, height: 14, onViolet: true)
+          else
+            Text(
+              acc.hasValue
+                  ? 'todo en dólares · 1 US\$ = ${ars(acc.requireValue.rate)}'
+                  : '',
+              style: sans(13.5, color: RamasColors.onViolet),
+            ),
         ],
       ),
       body: acc.ui(
-        (a) => ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            // Lo urgente primero: si el agente espera tu OK, se ve antes que nada.
-            AnimatedSize(
-              duration: motion(context, 250),
-              child: pending.isEmpty
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 18),
-                      child: _PendingCard(
-                        pending.first,
-                        pending.length,
-                        hidden: hidden,
+        (a) => RefreshIndicator(
+          color: RamasColors.violet,
+          onRefresh: () async {
+            refreshAll(ref);
+            await ref.read(accountProvider.future).catchError((_) => a);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              // Lo urgente primero: si el agente espera tu OK, se ve antes que nada.
+              AnimatedSize(
+                duration: motion(context, 250),
+                child: pending.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 18),
+                        child: _PendingCard(
+                          pending.first,
+                          pending.length,
+                          hidden: hidden,
+                        ),
                       ),
-                    ),
-            ),
-            Text('ARMÁ TU PLAN', style: monoLabel()),
-            const SizedBox(height: 8),
-            const FadeSlideIn(i: 1, child: PlanChoices()),
-            const SizedBox(height: 6),
-            Text(
-              'Se prueban con tus últimos 6 meses. No se mueve plata.',
-              style: sans(12.5, color: RamasColors.inkSoft),
-            ),
-            const SizedBox(height: 18),
-            FadeSlideIn(
-              i: 2,
-              child: MoneyDonut([
-                ('Pesos', a.pesos, RamasColors.ochre, ars(a.pesos * a.rate)),
-                ('Dólares', a.dolares, RamasColors.violet, money(a.dolares)),
-                (
-                  'Rendimiento',
-                  a.rendimiento,
-                  RamasColors.green,
-                  money(a.rendimiento),
-                ),
-              ], hidden: hidden),
-            ),
-          ],
+              ),
+              // En pantallas anchas: armar plan a la izquierda, tu plata a la derecha.
+              AdaptiveColumns(
+                breakpoint: 700,
+                primaryFlex: 1,
+                secondaryFlex: 1,
+                primary: [
+                  Text('ARMÁ TU PLAN', style: monoLabel()),
+                  const SizedBox(height: 8),
+                  const FadeSlideIn(i: 1, child: PlanChoices()),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Se prueban con tus últimos 6 meses. No se mueve plata.',
+                    style: sans(12.5, color: RamasColors.inkSoft),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                secondary: [
+                  FadeSlideIn(
+                    i: 2,
+                    child: MoneyDonut([
+                      (
+                        'Pesos',
+                        a.pesos,
+                        RamasColors.ochre,
+                        ars(a.pesos * a.rate),
+                      ),
+                      (
+                        'Dólares',
+                        a.dolares,
+                        RamasColors.violet,
+                        money(a.dolares),
+                      ),
+                      (
+                        'Rendimiento',
+                        a.rendimiento,
+                        RamasColors.green,
+                        money(a.rendimiento),
+                      ),
+                    ], hidden: hidden),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        retry: () => ref.invalidate(accountProvider),
+        retry: () => refreshAll(ref),
       ),
     );
   }
@@ -191,4 +236,125 @@ class _PendingCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Escritorio: tu plan activo y lo último que pasó, siempre a la vista.
+class _InicioAside extends ConsumerWidget {
+  const _InicioAside();
+
+  static IconData iconFor(HistoryIcon i) => switch (i) {
+    HistoryIcon.guardar => Icons.savings_outlined,
+    HistoryIcon.rend => Icons.trending_up_rounded,
+    HistoryIcon.no => Icons.block_rounded,
+    HistoryIcon.espera => Icons.schedule_rounded,
+    HistoryIcon.plan => Icons.call_split_rounded,
+    HistoryIcon.pesos => Icons.payments_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plan = ref.watch(planProvider).value;
+    final r = plan == null
+        ? null
+        : ref.watch(planResultProvider(plan.rule)).value;
+    final hist = ref.watch(historyProvider).value ?? const <HistoryItem>[];
+    final hidden = ref.watch(hideAmountsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DeskSection(
+          'TU PLAN',
+          action: DeskLink('Ver', onTap: () => context.go('/planes')),
+          child: DeskCard(
+            onTap: () => context.go('/planes'),
+            child: plan == null
+                ? Text(
+                    'Todavía no tenés un plan. Armá uno: se prueba antes y no se mueve plata.',
+                    style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        plan.paused
+                            ? 'EN PAUSA · DESDE ${plan.since.toUpperCase()}'
+                            : 'ACTIVO · DESDE ${plan.since.toUpperCase()}',
+                        style: monoLabel(
+                          color: plan.paused
+                              ? RamasColors.amber
+                              : RamasColors.lime,
+                        ),
+                      ),
+                      Text(
+                        plan.rule.title,
+                        style: sans(
+                          15,
+                          w: FontWeight.w700,
+                          ls: -.02,
+                          color: RamasColors.cream,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (r != null)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    money(r.ganancia, signed: true),
+                                    style: sans(
+                                      24,
+                                      w: FontWeight.w800,
+                                      ls: -.04,
+                                      color: RamasColors.lime,
+                                    ),
+                                  ),
+                                  Text(
+                                    'en 6 meses, contra lo que hiciste',
+                                    style: sans(
+                                      12.5,
+                                      color: RamasColors.onViolet,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Sparkline(r.diff),
+                          ],
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        if (hist.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          DeskSection(
+            'ÚLTIMOS MOVIMIENTOS',
+            action: DeskLink('Ver todo', onTap: () => context.go('/historial')),
+            child: Column(
+              spacing: 8,
+              children: [
+                for (final h in hist.take(4))
+                  DeskTile(
+                    icon: iconFor(h.icon),
+                    title: h.title,
+                    sub: '${h.day} · ${h.sub}',
+                    trailing: h.amount == 0
+                        ? null
+                        : hidden
+                        ? '•••'
+                        : money(h.amount),
+                    onTap: () => context.go('/historial'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

@@ -62,6 +62,25 @@ ThemeData buildTheme() {
       shape: const StadiumBorder(),
       contentTextStyle: sans(14, w: FontWeight.w600, color: RamasColors.cream),
     ),
+    // Riel (tablet y escritorio): mismo lenguaje que la barra de abajo.
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: RamasColors.violet,
+      indicatorColor: RamasColors.cream,
+      selectedIconTheme: const IconThemeData(color: RamasColors.violet),
+      unselectedIconTheme: IconThemeData(
+        color: RamasColors.onViolet.withValues(alpha: .75),
+      ),
+      selectedLabelTextStyle: sans(
+        14,
+        w: FontWeight.w700,
+        color: RamasColors.cream,
+      ),
+      unselectedLabelTextStyle: sans(
+        14,
+        w: FontWeight.w600,
+        color: RamasColors.onViolet.withValues(alpha: .75),
+      ),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: RamasColors.violet,
       surfaceTintColor: Colors.transparent,

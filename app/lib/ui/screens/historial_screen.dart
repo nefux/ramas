@@ -8,10 +8,12 @@ import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/motion.dart';
 import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
+import 'aprobar_screen.dart' show decideProposal;
 
 const _filters = [
   (null, 'Todo'),
@@ -29,6 +31,31 @@ class HistorialScreen extends ConsumerStatefulWidget {
 class _State extends ConsumerState<HistorialScreen> {
   HistoryStatus? _filter;
   String? _open;
+  bool _pausing = false;
+
+  Future<void> _decide(String id, bool ok) async {
+    final p = ref
+        .read(proposalsProvider)
+        .value
+        ?.where((p) => p.id == id)
+        .firstOrNull;
+    if (p == null) return;
+    await decideProposal(context, ref, p, ok);
+  }
+
+  Future<void> _togglePause(ActivePlan plan) async {
+    if (_pausing) return;
+    setState(() => _pausing = true);
+    await act<void>(
+      context,
+      ref,
+      (r) => r.setPaused(!plan.paused),
+      done: (_) => plan.paused
+          ? 'Plan reanudado: tu agente vuelve a proponer.'
+          : 'Plan en pausa: tu agente no propone nada.',
+    );
+    if (mounted) setState(() => _pausing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +71,83 @@ class _State extends ConsumerState<HistorialScreen> {
         .where((h) => _filter == null || h.status == _filter)
         .toList();
 
+    int count(HistoryStatus? st) =>
+        all.where((h) => st == null || h.status == st).length;
     return RamasScaffold(
+      // Escritorio: filtros en vertical con su cantidad, y el estado del plan.
+      aside: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskSection(
+            'MOSTRAR',
+            child: Column(
+              spacing: 6,
+              children: [
+                for (final (st, label) in _filters)
+                  DeskTile(
+                    icon: switch (st) {
+                      null => Icons.list_rounded,
+                      HistoryStatus.waiting => Icons.schedule_rounded,
+                      HistoryStatus.done => Icons.check_rounded,
+                      _ => Icons.block_rounded,
+                    },
+                    title: label,
+                    trailing: '${count(st)}',
+                    selected: _filter == st,
+                    onTap: () => setState(() {
+                      _filter = st;
+                      _open = null;
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          if (plan != null) ...[
+            const SizedBox(height: 28),
+            DeskSection(
+              'TU PLAN',
+              child: DeskCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      plan.rule.title,
+                      style: sans(
+                        14.5,
+                        w: FontWeight.w700,
+                        ls: -.02,
+                        color: RamasColors.cream,
+                        height: 1.3,
+                      ),
+                    ),
+                    Text(
+                      plan.paused
+                          ? 'En pausa: tu agente no propone nada.'
+                          : 'Activo: te pide OK antes de cada movimiento.',
+                      style: sans(12.5, color: RamasColors.onViolet),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _pausing ? null : () => _togglePause(plan),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: RamasColors.cream,
+                        side: const BorderSide(color: RamasColors.onViolet),
+                      ),
+                      icon: Icon(
+                        plan.paused
+                            ? Icons.play_arrow_rounded
+                            : Icons.pause_rounded,
+                        size: 18,
+                      ),
+                      label: Text(plan.paused ? 'Reanudar' : 'Pausar'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
@@ -77,84 +180,101 @@ class _State extends ConsumerState<HistorialScreen> {
         ],
       ),
       body: hist.ui(
-        (_) => ListView(
-          children: [
-            // Una sola fila deslizable: los filtros no saltan de línea.
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                spacing: 6,
-                children: [
-                  for (final (st, label) in _filters)
-                    ChoiceChip(
-                      label: Text(
-                        st == HistoryStatus.waiting
-                            ? '$label ($waiting)'
-                            : label,
-                      ),
-                      selected: _filter == st,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() {
-                        _filter = st;
-                        _open = null;
-                      }),
-                      shape: const StadiumBorder(),
-                      side: BorderSide.none,
-                      backgroundColor: RamasColors.card,
-                      selectedColor: RamasColors.ink,
-                      labelStyle: sans(
-                        12.5,
-                        w: FontWeight.w600,
-                        color: _filter == st
-                            ? RamasColors.cream
-                            : RamasColors.ink,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (shown.isEmpty)
-              const EmptyState('Nada por aquí con este filtro.'),
-            if (shown.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  'Tocá un movimiento para ver por qué pasó.',
-                  style: sans(12.5, color: RamasColors.inkSoft),
-                ),
-              ),
-            for (var i = 0; i < shown.length; i++) ...[
-              if (i == 0 || shown[i].day != shown[i - 1].day)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                  child: Text(shown[i].day.toUpperCase(), style: monoLabel()),
-                )
-              else
-                const SizedBox(height: 8),
-              FadeSlideIn(
-                key: ValueKey('${_filter}_${shown[i].id}'),
-                i: i,
-                child: _Tile(
-                  shown[i],
-                  open: _open == shown[i].id,
-                  onTap: () => setState(
-                    () => _open = _open == shown[i].id ? null : shown[i].id,
+        loading: const Skeleton(rows: Skeleton.history),
+        (_) => RefreshIndicator(
+          color: RamasColors.violet,
+          onRefresh: () async {
+            refreshAll(ref);
+            await ref
+                .read(historyProvider.future)
+                .catchError((_) => const <HistoryItem>[]);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              // Una sola fila deslizable: los filtros no saltan de línea.
+              // En escritorio los filtros están en el panel de la izquierda.
+              OnlyStacked(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      for (final (st, label) in _filters)
+                        ChoiceChip(
+                          label: Text(
+                            st == HistoryStatus.waiting
+                                ? '$label ($waiting)'
+                                : label,
+                          ),
+                          selected: _filter == st,
+                          showCheckmark: false,
+                          onSelected: (_) => setState(() {
+                            _filter = st;
+                            _open = null;
+                          }),
+                          shape: const StadiumBorder(),
+                          side: BorderSide.none,
+                          backgroundColor: RamasColors.card,
+                          selectedColor: RamasColors.ink,
+                          labelStyle: sans(
+                            12.5,
+                            w: FontWeight.w600,
+                            color: _filter == st
+                                ? RamasColors.cream
+                                : RamasColors.ink,
+                          ),
+                        ),
+                    ],
                   ),
-                  onApprove: () => mutate(ref, (r) => r.approve(shown[i].id)),
-                  onReject: () => mutate(ref, (r) => r.reject(shown[i].id)),
                 ),
               ),
+              if (shown.isEmpty)
+                const EmptyState('Nada por aquí con este filtro.'),
+              if (shown.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Tocá un movimiento para ver por qué pasó.',
+                    style: sans(12.5, color: RamasColors.inkSoft),
+                  ),
+                ),
+              for (var i = 0; i < shown.length; i++) ...[
+                if (i == 0 || shown[i].day != shown[i - 1].day)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+                    child: Text(shown[i].day.toUpperCase(), style: monoLabel()),
+                  )
+                else
+                  const SizedBox(height: 8),
+                FadeSlideIn(
+                  key: ValueKey('${_filter}_${shown[i].id}'),
+                  i: i,
+                  child: _Tile(
+                    shown[i],
+                    open: _open == shown[i].id,
+                    onTap: () => setState(
+                      () => _open = _open == shown[i].id ? null : shown[i].id,
+                    ),
+                    onApprove: () => _decide(shown[i].id, true),
+                    onReject: () => _decide(shown[i].id, false),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              // En escritorio, pausar está en el panel de la izquierda.
+              if (plan != null)
+                OnlyStacked(
+                  child: RamasButton(
+                    plan.paused ? 'Reanudar mi plan' : 'Pausar mi plan',
+                    kind: RamasButtonKind.soft,
+                    loading: _pausing,
+                    onPressed: () => _togglePause(plan),
+                  ),
+                ),
+              const SizedBox(height: 16),
             ],
-            const SizedBox(height: 14),
-            RamasButton(
-              'Pausar mi plan',
-              kind: RamasButtonKind.soft,
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Plan pausado (demo).')),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
+          ),
         ),
         retry: () {
           ref.invalidate(historyProvider);

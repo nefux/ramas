@@ -3,11 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
+import '../../core/money.dart';
 import '../components/brand.dart';
+import '../components/desk.dart';
 import '../components/demo_panel.dart';
 import '../components/money_text.dart';
 import '../components/motion.dart';
@@ -15,27 +18,24 @@ import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
-/// Aprueba o rechaza y avisa qué pasó (compartido por la lista y el detalle).
-Future<void> decideProposal(
+/// Aprueba o rechaza y avisa qué pasó (compartido por la lista, el detalle y el
+/// historial). Si falla (venció, cambió el precio, sin conexión) lo explica y la
+/// lista se actualiza sola. Devuelve true si salió bien.
+Future<bool> decideProposal(
   BuildContext context,
   WidgetRef ref,
   Proposal p,
   bool ok,
-) async {
+) {
   HapticFeedback.mediumImpact();
-  final messenger = ScaffoldMessenger.of(context);
-  await mutate(ref, (r) => ok ? r.approve(p.id) : r.reject(p.id));
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Listo: ${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}.'
-              : 'No se movió plata. Queda anotado en tu historial.',
-        ),
-      ),
-    );
+  return act<void>(
+    context,
+    ref,
+    (r) => ok ? r.approve(p.id) : r.reject(p.id),
+    done: (_) => ok
+        ? 'Listo: ${p.doneTitle.isEmpty ? 'hecho' : '${p.doneTitle[0].toLowerCase()}${p.doneTitle.substring(1)}'}.'
+        : 'No se movió plata. Queda anotado en tu historial.',
+  );
 }
 
 /// "Si dices Ahora no o no respondes en X h, tu plata no se mueve."
@@ -119,15 +119,19 @@ class AprobarScreen extends ConsumerStatefulWidget {
 }
 
 class _AprobarState extends ConsumerState<AprobarScreen> {
-  bool _busy = false; // evita aprobar dos veces con doble toque
+  /// Qué se está enviando (true = aprobar, false = ahora no); evita el doble toque.
+  bool? _busy;
+
+  /// Escritorio: la propuesta elegida en la lista del panel (null = la primera).
+  String? _selected;
 
   Future<void> _decide(Proposal p, bool ok) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    if (_busy != null) return;
+    setState(() => _busy = ok);
     try {
       await decideProposal(context, ref, p, ok);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -135,9 +139,57 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
   Widget build(BuildContext context) {
     final ps = ref.watch(proposalsProvider);
     final list = ps.value ?? const <Proposal>[];
-    final p = list.firstOrNull;
+    final p =
+        list.where((q) => q.id == _selected).firstOrNull ?? list.firstOrNull;
+    final hidden = ref.watch(hideAmountsProvider);
     final swap = motion(context, 300);
     return RamasScaffold(
+      wide: true,
+      // Escritorio: lista de pendientes (maestro) a la izquierda, detalle a la derecha.
+      aside: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskSection(
+            list.isEmpty ? 'PENDIENTES' : 'PENDIENTES · ${list.length}',
+            child: list.isEmpty
+                ? DeskCard(
+                    child: Text(
+                      ps.isLoading ? 'Buscando propuestas…' : 'Nada por aprobar. Cuando llegue un cobro o cambie el dólar, aparece acá.',
+                      style: sans(
+                        13.5,
+                        color: RamasColors.onViolet,
+                        height: 1.4,
+                      ),
+                    ),
+                  )
+                : Column(
+                    spacing: 8,
+                    children: [
+                      for (final q in list)
+                        DeskTile(
+                          icon: Icons.swap_horiz_rounded,
+                          title: q.action,
+                          sub:
+                              '${q.title} · vence en ${q.expiresAt.difference(DateTime.now()).inHours} h',
+                          trailing: hidden ? '•••' : money(q.amount),
+                          selected: q.id == p?.id,
+                          onTap: () => setState(() => _selected = q.id),
+                        ),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 28),
+          const DeskSection(
+            'CÓMO DECIDE TU AGENTE',
+            child: DeskKeyValues([
+              ('Sin tu OK', 'No se mueve nada'),
+              ('Si no respondés', 'Vence y todo queda igual'),
+              ('Cotización', 'Fijada por 10 min'),
+              ('Límite', 'El de tu plan'),
+            ]),
+          ),
+        ],
+      ),
       header: AnimatedSwitcher(
         duration: swap,
         layoutBuilder: (cur, prev) =>
@@ -159,10 +211,19 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
                         ),
                       )
                     : const Pill('Al día'),
-                if (list.length > 1) Pill('1 de ${list.length}'),
+                if (list.length > 1 && p != null)
+                  Pill('${list.indexOf(p) + 1} de ${list.length}'),
               ],
             ),
-            Text(ps.hasValue ? (p?.title ?? 'Todo al día') : '', style: h3()),
+            if (ps.isLoading && !ps.hasValue)
+              const SkeletonBox(width: 240, height: 34, onViolet: true)
+            else
+              Text(
+                ps.hasValue
+                    ? (p?.title ?? 'Todo al día')
+                    : 'No pudimos ver tus propuestas',
+                style: h3(),
+              ),
             Text(
               p != null
                   ? 'Tu agente propone esto:'
@@ -173,79 +234,103 @@ class _AprobarState extends ConsumerState<AprobarScreen> {
         ),
       ),
       body: ps.ui(
-        (_) => ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            AnimatedSwitcher(
-              duration: swap,
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: const Offset(0, .06),
-                    end: Offset.zero,
-                  ).animate(a),
-                  child: c,
-                ),
-              ),
-              child: p == null
-                  ? const _Done(key: ValueKey('vacio'))
-                  : Column(
-                      key: ValueKey(p.id),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ProposalLines(p),
-                        const SizedBox(height: 14),
-                        RichNote(
-                          '**¿Por qué?** ${p.reason}',
-                          style: sans(
-                            13.5,
-                            color: RamasColors.inkSoft,
-                            height: 1.45,
-                          ),
-                          bold: RamasColors.ink,
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: RamasColors.violet,
-                              padding: EdgeInsets.zero,
-                            ),
-                            onPressed: () => context.push('/aprobar/${p.id}'),
-                            icon: const Icon(
-                              Icons.info_outline_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'Ver detalle y cotización',
-                              style: sans(
-                                13.5,
-                                w: FontWeight.w600,
-                                color: RamasColors.violet,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        RamasButton(
-                          'Aprobar',
-                          onPressed: _busy ? null : () => _decide(p, true),
-                        ),
-                        const SizedBox(height: 8),
-                        RamasButton(
-                          'Ahora no',
-                          kind: RamasButtonKind.soft,
-                          onPressed: _busy ? null : () => _decide(p, false),
-                        ),
-                        const SizedBox(height: 10),
-                        NoMoveNote(p),
-                      ],
+        loading: const Skeleton(rows: Skeleton.proposal),
+        (_) => RefreshIndicator(
+          color: RamasColors.violet,
+          onRefresh: () async {
+            refreshAll(ref);
+            await ref.read(proposalsProvider.future).catchError((_) => list);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              // En pantallas anchas: la propuesta a la izquierda, el simulador al lado.
+              AdaptiveColumns(
+                breakpoint: 760,
+                primary: [
+                  AnimatedSwitcher(
+                    duration: swap,
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0, .06),
+                          end: Offset.zero,
+                        ).animate(a),
+                        child: c,
+                      ),
                     ),
-            ),
-            const SizedBox(height: 24),
-            _DemoBox(highlight: p == null),
-          ],
+                    child: p == null
+                        ? const _Done(key: ValueKey('vacio'))
+                        : Column(
+                            key: ValueKey(p.id),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ProposalLines(p),
+                              const SizedBox(height: 14),
+                              RichNote(
+                                '**¿Por qué?** ${p.reason}',
+                                style: sans(
+                                  13.5,
+                                  color: RamasColors.inkSoft,
+                                  height: 1.45,
+                                ),
+                                bold: RamasColors.ink,
+                              ),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: RamasColors.violet,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                  onPressed: () =>
+                                      context.push('/aprobar/${p.id}'),
+                                  icon: const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    'Ver detalle y cotización',
+                                    style: sans(
+                                      13.5,
+                                      w: FontWeight.w600,
+                                      color: RamasColors.violet,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              RamasButton(
+                                'Aprobar',
+                                loading: _busy == true,
+                                onPressed: _busy != null
+                                    ? null
+                                    : () => _decide(p, true),
+                              ),
+                              const SizedBox(height: 8),
+                              RamasButton(
+                                'Ahora no',
+                                kind: RamasButtonKind.soft,
+                                loading: _busy == false,
+                                onPressed: _busy != null
+                                    ? null
+                                    : () => _decide(p, false),
+                              ),
+                              const SizedBox(height: 10),
+                              NoMoveNote(p),
+                            ],
+                          ),
+                  ),
+                ],
+                secondary: [
+                  const SizedBox(height: 24),
+                  _DemoBox(highlight: p == null),
+                ],
+              ),
+            ],
+          ),
         ),
         retry: () => ref.invalidate(proposalsProvider),
       ),

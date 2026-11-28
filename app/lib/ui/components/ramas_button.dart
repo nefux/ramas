@@ -13,10 +13,14 @@ class RamasButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.kind = RamasButtonKind.primary,
+    this.loading = false,
   });
   final String label;
   final VoidCallback? onPressed;
   final RamasButtonKind kind;
+
+  /// Muestra un indicador y no deja tocar de nuevo mientras espera al servidor.
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -27,11 +31,11 @@ class RamasButton extends StatelessWidget {
       RamasButtonKind.outline => (Colors.transparent, RamasColors.cream),
     };
     return PressScale(
-      enabled: onPressed != null,
+      enabled: onPressed != null && !loading,
       child: SizedBox(
         width: double.infinity,
         child: FilledButton(
-          onPressed: onPressed,
+          onPressed: loading ? null : onPressed,
           style: FilledButton.styleFrom(
             backgroundColor: bg,
             foregroundColor: fg,
@@ -45,8 +49,22 @@ class RamasButton extends StatelessWidget {
                   : BorderSide.none,
             ),
             textStyle: sans(16, w: FontWeight.w600),
+            // Mientras carga conserva sus colores (no se ve "apagado").
+            disabledBackgroundColor: loading ? bg : null,
+            disabledForegroundColor: loading ? fg : null,
           ),
-          child: Text(label),
+          child: loading
+              ? Semantics(
+                  label: '$label, cargando',
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: fg,
+                    ),
+                  ),
+                )
+              : Text(label),
         ),
       ),
     );
