@@ -12,6 +12,8 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Optional
 
+import logging
+
 import httpx
 from fastapi import HTTPException, status
 
@@ -30,6 +32,8 @@ from .config import Settings
 from .engine import hhmm_now, new_history_id, utc_now
 from .schemas import HistoryIcon, HistoryStatus, Proposal, RuleKind
 from .store import Store, _parse_dt, _rule_from_plan_row
+
+logger = logging.getLogger(__name__)
 
 
 def _translate_belo_tool_error(exc: BeloToolError) -> HTTPException:
@@ -463,28 +467,12 @@ class BeloService:
         mode = str(acc.get("mode") or "demo")
         account_context = await self._build_account_context(user_id, acc, plan_row)
 
-        _, source = await self._resolve_token_source(user_id)
-        if source != "none":
-            client, bridge = await self._open_bridge(user_id)
-            try:
-                b_acc = await bridge.get_account(belotag=acc.get("belotag"))
-                res = await self._agent.ask(
-                    client=client,
-                    question=question,
-                    rule=rule,
-                    paused=paused,
-                    account_summary=b_acc.to_dict(),
-                    history=history,
-                    screen_context=screen_context,
-                    mode=mode,
-                    account_context=account_context,
-                    data_source="en vivo (Belo conectado)",
-                )
-            except BeloToolError as exc:
-                raise _translate_belo_tool_error(exc) from exc
-            finally:
-                await client.close()
-        elif mode == "demo":
+        res = None
+        belo_reconnect_needed = False
+
+        if mode == "demo":
+            # Cuenta simulada: siempre datos simulados, nunca se toca Belo
+            # (aunque existan tokens BELO_* en el entorno o una conexión guardada).
             sim_client = SimulatedBeloMCPClient()
             sim_summary = get_simulated_belo_summary()
             account_summary = {
@@ -510,24 +498,61 @@ class BeloService:
                 data_source="simulada (cuenta demo / Belo simulado)",
             )
         else:
-            account_summary = {
-                "pesos": float(acc["pesos"]),
-                "dolares": float(acc["dolares"]),
-                "rendimiento": float(acc["rendimiento"]),
-                "rate": float(acc["rate"]),
-            }
-            res = await self._agent.ask(
-                client=None,
-                question=question,
-                rule=rule,
-                paused=paused,
-                account_summary=account_summary,
-                history=history,
-                screen_context=screen_context,
-                mode=mode,
-                account_context=account_context,
-                data_source="cuenta Ramas sin Belo conectado",
-            )
+            _, source = await self._resolve_token_source(user_id)
+            if source != "none":
+                try:
+                    client, bridge = await self._open_bridge(user_id)
+                except HTTPException as exc:
+                    # Token de Belo vencido o sin autorizar: el chat no se rompe,
+                    # responde con los datos de Ramas y sugiere reconectar.
+                    if exc.status_code != status.HTTP_401_UNAUTHORIZED:
+                        raise
+                    logger.warning("Belo sin autorización para %s; chat sin Belo", user_id)
+                    belo_reconnect_needed = True
+                else:
+                    try:
+                        b_acc = await bridge.get_account(belotag=acc.get("belotag"))
+                        res = await self._agent.ask(
+                            client=client,
+                            question=question,
+                            rule=rule,
+                            paused=paused,
+                            account_summary=b_acc.to_dict(),
+                            history=history,
+                            screen_context=screen_context,
+                            mode=mode,
+                            account_context=account_context,
+                            data_source="en vivo (Belo conectado)",
+                        )
+                    except BeloToolError as exc:
+                        raise _translate_belo_tool_error(exc) from exc
+                    finally:
+                        await client.close()
+
+            if res is None:
+                account_summary = {
+                    "pesos": float(acc["pesos"]),
+                    "dolares": float(acc["dolares"]),
+                    "rendimiento": float(acc["rendimiento"]),
+                    "rate": float(acc["rate"]),
+                }
+                res = await self._agent.ask(
+                    client=None,
+                    question=question,
+                    rule=rule,
+                    paused=paused,
+                    account_summary=account_summary,
+                    history=history,
+                    screen_context=screen_context,
+                    mode=mode,
+                    account_context=account_context,
+                    data_source="cuenta Ramas sin Belo conectado",
+                )
+
+        suggestions = list(res.suggestions)
+        if belo_reconnect_needed:
+            hint = "Reconectá tu cuenta belo"
+            suggestions = [hint] + [x for x in suggestions if x != hint][:2]
 
         return {
             "reply": res.reply,
@@ -535,7 +560,7 @@ class BeloService:
             "mode": mode,
             "tools_used": res.tools_used,
             "actions": res.actions,
-            "suggestions": res.suggestions,
+            "suggestions": suggestions,
         }
 
     async def run_cron_tick(self) -> dict[str, int]:
