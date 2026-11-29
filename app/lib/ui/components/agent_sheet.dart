@@ -223,23 +223,28 @@ class _AgentChatState extends ConsumerState<_AgentChat> {
               ),
             ),
             if (chat.messages.isNotEmpty)
-              TextButton.icon(
-                onPressed: chat.loading
-                    ? null
-                    : () => ref.read(agentMessagesProvider.notifier).clear(),
-                style: TextButton.styleFrom(
-                  foregroundColor: RamasColors.violet,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 34),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: const Icon(Icons.add_comment_outlined, size: 16),
-                label: Text(
-                  'Nueva charla',
-                  style: sans(
-                    12.5,
-                    w: FontWeight.w700,
-                    color: RamasColors.violet,
+              Tooltip(
+                message: 'Nueva charla',
+                child: TextButton.icon(
+                  onPressed: chat.loading
+                      ? null
+                      : () => ref.read(agentMessagesProvider.notifier).clear(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: RamasColors.violet,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.add_comment_outlined, size: 16),
+                  label: Text(
+                    MediaQuery.sizeOf(context).width < 430
+                        ? 'Nueva'
+                        : 'Nueva charla',
+                    style: sans(
+                      12.5,
+                      w: FontWeight.w700,
+                      color: RamasColors.violet,
+                    ),
                   ),
                 ),
               ),

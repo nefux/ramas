@@ -100,7 +100,7 @@ class Pill extends StatelessWidget {
   );
 }
 
-/// Texto con **negritas** (en violeta por defecto).
+/// Texto con **negritas** (en violeta por defecto) e *itálicas* limpias.
 class RichNote extends StatelessWidget {
   const RichNote(
     this.text, {
@@ -112,24 +112,40 @@ class RichNote extends StatelessWidget {
   final TextStyle? style;
   final Color bold;
 
+  static final _inlinePattern = RegExp(r'\*\*(.+?)\*\*|\*([^\s*][^*]*?)\*');
+
   @override
   Widget build(BuildContext context) {
     final base = style ?? sans(14, height: 1.45);
-    final parts = text.split('**');
-    return Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          for (var i = 0; i < parts.length; i++)
-            TextSpan(
-              text: parts[i],
-              style: i.isOdd
-                  ? TextStyle(fontWeight: FontWeight.w700, color: bold)
-                  : null,
-            ),
-        ],
-      ),
-    );
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final m in _inlinePattern.allMatches(text)) {
+      if (m.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, m.start)));
+      }
+      final boldText = m.group(1);
+      final italicText = m.group(2);
+      if (boldText != null) {
+        spans.add(
+          TextSpan(
+            text: boldText,
+            style: TextStyle(fontWeight: FontWeight.w700, color: bold),
+          ),
+        );
+      } else if (italicText != null) {
+        spans.add(
+          TextSpan(
+            text: italicText,
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
+      }
+      cursor = m.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return Text.rich(TextSpan(style: base, children: spans));
   }
 }
 
