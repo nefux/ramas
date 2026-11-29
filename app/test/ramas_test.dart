@@ -230,14 +230,37 @@ void main() {
       expect(find.text('O ELEGÍ UN TIPO DE PLAN'), findsOneWidget);
     });
 
-    testWidgets('objetivo arma opciones y las compara', (t) async {
+    testWidgets('objetivo arma opciones, pasa por paso 2 y las compara', (
+      t,
+    ) async {
       phone(t);
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/plan/objetivo');
       await t.pumpAndSettle();
       expect(find.text('CAMINOS POSIBLES'), findsOneWidget);
-      await t.tap(find.text('Comparar estas opciones'));
+
+      // Elegir el segundo camino ("Compra periódica") y pasar al paso 2.
+      await t.dragUntilVisible(
+        find.text('Compra periódica'),
+        find.byType(ListView).first,
+        const Offset(0, -200),
+      );
+      await t.tap(find.text('Compra periódica'));
       await t.pumpAndSettle();
+
+      await t.tap(find.text('Ajustar este camino'));
+      await t.pumpAndSettle();
+      expect(find.text('Paso 2 de 3 · Tu objetivo'), findsOneWidget);
+      expect(find.text('Ajustá los números'), findsOneWidget);
+      expect(find.text('Límite por movimiento'), findsOneWidget);
+      expect(find.text('Nunca tocar (en pesos)'), findsOneWidget);
+
+      // Ajustar un valor y continuar al resultado comparando con las demás opciones.
+      await t.drag(find.byType(Slider).first, const Offset(40, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Probar y comparar opciones'));
+      await t.pumpAndSettle();
+
       await t.ensureVisible(find.text('RAMAS LADO A LADO'));
       expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
     });

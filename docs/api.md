@@ -14,7 +14,7 @@
 | `/` (`WelcomeScreen`) | `welcome_screen.dart` | Supabase Auth anónima + (opcional) `GET /api/health` | Al tocar **"Probar con cuenta de ejemplo"** |
 | `/inicio` (`InicioScreen`) | `inicio_screen.dart` | `GET /api/account`<br>`GET /api/proposals?status=pending` | Al entrar y tras cualquier `mutate()` |
 | `/plan/sugeridos` (`PlanSugeridosScreen`) | `plan_opciones_screen.dart` | `GET /api/profile` | Al abrir (Flutter arma las 5 sugerencias con `profile`) |
-| `/plan/objetivo` (`PlanObjetivoScreen`) | `plan_objetivo_screen.dart` | `GET /api/profile` | Al abrir (al pulsar "Comparar" navega a `/plan/resultado`) |
+| `/plan/objetivo` (`PlanObjetivoScreen`) | `plan_objetivo_screen.dart` | `GET /api/profile` | Al abrir (al elegir un camino navega a `/plan/rama`, paso 2, y desde ahí a `/plan/resultado`) |
 | `/plan/personalizar` (`PlanPersonalizarScreen`) | `plan_opciones_screen.dart` | *Ninguno* (catálogo local de 7 `RuleKind`) | Navega a `/plan/rama` o `/plan/nuevo` |
 | `/plan/nuevo` (`PlanNuevoScreen`) | `plan_nuevo_screen.dart` | *Ninguno* | Solo captura texto (máx 280 chars) y pasa a `/plan/entendido` |
 | `/plan/entendido` (`PlanEntendidoScreen`) | `plan_entendido_screen.dart` | `POST /api/plans/interpret` | Al cargar la pantalla con el texto libre |
@@ -182,7 +182,7 @@
 }
 ```
 - Con esto Flutter calcula las 5 sugerencias en `suggestedPlans(profile)` y los 3 caminos en `goalOptions(...)`.
-- Al pulsar **"Comparar estas opciones"** en `/plan/objetivo`, navega a `/plan/resultado` pasando la regla principal + 2 reglas a comparar (dispara `POST /api/plans/simulate` para cada una).
+- Al elegir un camino y pulsar **"Ajustar este camino"** en `/plan/objetivo`, navega al paso 2 (`/plan/rama`) para ajustar números, límite por movimiento y colchón; al confirmar (**"Probar y comparar opciones"**) navega a `/plan/resultado` pasando la regla ajustada + las otras opciones a comparar (dispara `POST /api/plans/simulate` para cada una).
 
 ---
 
