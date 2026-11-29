@@ -100,6 +100,11 @@ def _build_agent_env(
     return client, store, headers
 
 
+async def _as_belo_account(store: InMemoryStore, user_id: str = TEST_USER_ID) -> None:
+    await store.ensure_seeded(user_id)
+    await store.update_account(user_id, {"mode": "belo"})
+
+
 @pytest.mark.anyio
 async def test_agent_whitelist_blocks_confirm_swap() -> None:
     mcp_client = BeloMCPClient(token_file=None, headless=True)
@@ -257,7 +262,8 @@ async def test_agent_ask_with_tool_calling_and_offline_fallback() -> None:
             }]
         })
 
-    c_ai, _, headers = _build_agent_env(mcp_handler, llm_handler)
+    c_ai, store_ai, headers = _build_agent_env(mcp_handler, llm_handler)
+    await _as_belo_account(store_ai)
     async with c_ai:
         res = await c_ai.post("/api/agent/ask", json={"question": "¿Qué tengo en vaults y USDT?"}, headers=headers)
         assert res.status_code == 200
@@ -267,7 +273,8 @@ async def test_agent_ask_with_tool_calling_and_offline_fallback() -> None:
         assert body["tools_used"][0]["tool"] == "belo_list_vaults"
 
     # Sin API key de DeepSeek devuelve respuesta real armada desde belo sin fallar
-    c_off, _, headers_off = _build_agent_env(mcp_handler, None, deepseek_api_key="")
+    c_off, store_off, headers_off = _build_agent_env(mcp_handler, None, deepseek_api_key="")
+    await _as_belo_account(store_off)
     async with c_off:
         res_off = await c_off.post("/api/agent/ask", json={"question": "¿Cuál es mi saldo?"}, headers=headers_off)
         assert res_off.status_code == 200
@@ -278,7 +285,8 @@ async def test_agent_ask_with_tool_calling_and_offline_fallback() -> None:
     def llm_401(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"error": {"message": "Invalid API key sk-secret123"}})
 
-    c_401, _, headers_401 = _build_agent_env(mcp_handler, llm_401)
+    c_401, store_401, headers_401 = _build_agent_env(mcp_handler, llm_401)
+    await _as_belo_account(store_401)
     async with c_401:
         res_401 = await c_401.post("/api/agent/ask", json={"question": "Hola"}, headers=headers_401)
         assert res_401.status_code == 200
@@ -293,7 +301,8 @@ async def test_agent_ask_with_tool_calling_and_offline_fallback() -> None:
     def llm_timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out", request=request)
 
-    c_to, _, headers_to = _build_agent_env(mcp_handler, llm_timeout)
+    c_to, store_to, headers_to = _build_agent_env(mcp_handler, llm_timeout)
+    await _as_belo_account(store_to)
     async with c_to:
         res_to = await c_to.post("/api/agent/ask", json={"question": "Hola"}, headers=headers_to)
         assert res_to.status_code == 200
@@ -384,3 +393,40 @@ async def test_live_agent_ask_and_analyze_with_real_deepseek_and_belo() -> None:
         assert adata["agent_used"] is True
         assert len(adata["tools_used"]) >= 1
         assert adata["reply"]
+
+
+@pytest.mark.anyio
+async def test_agent_ask_demo_account_never_touches_belo() -> None:
+    """Cuenta demo + tokens BELO_* en el entorno: responde con datos simulados sin llamar a Belo."""
+    calls = {"n": 0}
+
+    def mcp_handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        raise AssertionError(f"No debería llamar a Belo en modo demo: {request.url}")
+
+    client, store, headers = _build_agent_env(mcp_handler, None, deepseek_api_key="")
+    async with client:
+        res = await client.post("/api/agent/ask", json={"question": "¿Cuál es mi saldo?"}, headers=headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["mode"] == "demo"
+        assert "simulada" in body["reply"].lower()
+    assert calls["n"] == 0
+
+
+@pytest.mark.anyio
+async def test_agent_ask_belo_auth_expired_falls_back_without_401() -> None:
+    """Cuenta belo con token vencido: el chat responde 200 sin Belo y sugiere reconectar."""
+
+    def mcp_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "invalid_token"})
+
+    client, store, headers = _build_agent_env(mcp_handler, None, deepseek_api_key="")
+    await _as_belo_account(store)
+    async with client:
+        res = await client.post("/api/agent/ask", json={"question": "¿Cuál es mi saldo?"}, headers=headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["mode"] == "belo"
+        assert body["reply"]
+        assert body["suggestions"][0] == "Reconectá tu cuenta belo"
