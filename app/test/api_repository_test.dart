@@ -395,4 +395,135 @@ void main() {
     expect((fake.calls[0].data as Map)['amount_usd'], 1200);
     expect((fake.calls[1].data as Map)['delta_pct'], .05);
   });
+
+  test('interpretRich lee warnings, reason, ask y suggestions; offline hace fallback', () async {
+    final (repo, fake) = build({
+      'POST /api/plans/interpret': (o) {
+        final body = o.data as Map;
+        if (body['text'] == 'algo raro') {
+          return (
+            200,
+            {
+              'understood': false,
+              'rule': null,
+              'reason': 'No especificaste porcentaje ni monto.',
+              'ask': '¿Cuánto querés guardar de cada cobro?',
+              'suggestions': [
+                'Guardar el 30 % de lo que cobro en dólares',
+                r'Guardar US$50 cada vez que me paguen',
+              ],
+            },
+          );
+        }
+        return (
+          200,
+          {
+            'understood': true,
+            'rule': {'kind': 'save_pct', 'value': 25, 'limit': 500, 'cushion': 200000, 'goal': 0},
+            'warnings': ['Asumimos que es sobre tus cobros mensuales.'],
+          },
+        );
+      },
+    });
+
+    final bad = await repo.interpretRich('algo raro', context: 'Inicio');
+    expect(bad.understood, isFalse);
+    expect(bad.rule, isNull);
+    expect(bad.reason, contains('porcentaje'));
+    expect(bad.ask, contains('Cuánto querés guardar'));
+    expect(bad.suggestions.length, 2);
+    expect((fake.calls.first.data as Map)['context'], 'Inicio');
+
+    final good = await repo.interpretRich('guardar 25%');
+    expect(good.understood, isTrue);
+    expect(good.rule?.value, 25);
+    expect(good.warnings, ['Asumimos que es sobre tus cobros mensuales.']);
+
+    final (offline, _) = build({});
+    final fallbackBad = await offline.interpretRich('comprar una bici');
+    expect(fallbackBad.understood, isFalse);
+    expect(fallbackBad.suggestions, isNotEmpty);
+  });
+
+  test('interpretGoal lee opciones de IA y hace fallback local sin servidor', () async {
+    final (repo, fake) = build({
+      'POST /api/goals/interpret': (_) => (
+        200,
+        {
+          'understood': true,
+          'goal_label': 'Viaje a Bariloche',
+          'amount_usd': 2000,
+          'months': 8,
+          'summary': 'Necesitás US\$250 por mes para llegar en 8 meses.',
+          'warning': null,
+          'ask': null,
+          'used_ai': true,
+          'options': [
+            {
+              'name': 'Ahorro mensual',
+              'detail': 'Guardás el 25 % de cada cobro.',
+              'rule': {'kind': 'save_goal', 'value': 25, 'goal': 2000},
+            },
+          ],
+        },
+      ),
+    });
+
+    final g = await repo.interpretGoal('Juntar 2000 dolares en 8 meses para Bariloche');
+    expect(g.understood, isTrue);
+    expect(g.goalLabel, 'Viaje a Bariloche');
+    expect(g.amountUsd, 2000);
+    expect(g.months, 8);
+    expect(g.usedAi, isTrue);
+    expect(g.options.single.rule.kind, RuleKind.saveGoal);
+    expect((fake.calls.single.data as Map)['text'], contains('Bariloche'));
+
+    final (offline, _) = build({});
+    final local = await offline.interpretGoal('Juntar US\$3.000 en 10 meses para viajar');
+    expect(local.understood, isTrue);
+    expect(local.amountUsd, 3000);
+    expect(local.months, 10);
+    expect(local.usedAi, isFalse);
+    expect(local.options.length, 3);
+  });
+
+  test('askAgent manda history y screen_context y parsea mode, actions y suggestions', () async {
+    final (repo, fake) = build({
+      'POST /api/agent/ask': (_) => (
+        200,
+        {
+          'reply': 'Tenés **US\$871** en dólares.',
+          'agent_used': true,
+          'mode': 'belo',
+          'tools_used': [
+            {'tool': 'belo_get_balances', 'ok': true, 'summary': '6 monedas'},
+          ],
+          'actions': [
+            {
+              'label': 'Armar por objetivo',
+              'kind': 'navigate',
+              'payload': {'path': '/plan/objetivo'},
+            },
+          ],
+          'suggestions': ['¿Qué tengo en vaults?'],
+        },
+      ),
+    });
+
+    final r = await repo.askAgent(
+      '¿Y en dólares?',
+      history: [AgentChatMessage(role: 'user', content: 'Hola')],
+      screenContext: 'Inicio',
+    );
+    expect(r.mode, 'belo');
+    expect(r.agentUsed, isTrue);
+    expect(r.tools.single.$3, '6 monedas');
+    expect(r.actions.single.label, 'Armar por objetivo');
+    expect(r.actions.single.payload['path'], '/plan/objetivo');
+    expect(r.suggestions, ['¿Qué tengo en vaults?']);
+
+    final sent = fake.calls.single.data as Map;
+    expect(sent['screen_context'], 'Inicio');
+    expect((sent['history'] as List).single['role'], 'user');
+  });
 }

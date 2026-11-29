@@ -1,7 +1,7 @@
 """
-Agente IA de Ramas con tool-calling sobre belo_mcp.
+Agente IA de Ramas con tool-calling sobre belo_mcp y conocimiento completo de la app.
 
-Usa DeepSeek (`/chat/completions` con `tools`) dandole acceso EXCLUSIVO a las
+Usa DeepSeek (`/chat/completions` con `tools`) dándole acceso EXCLUSIVO a las
 herramientas de lectura y cotización segura de belo_mcp:
 - belo_get_balances
 - belo_list_transactions
@@ -20,13 +20,13 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
 import httpx
 
-from belo_mcp import BeloMCPClient, BeloRamasBridge, BeloToolError, BeloTools
+from belo_mcp import BeloMCPClient, BeloRamasBridge, BeloToolError
 
 from .config import Settings
 from .engine import (
@@ -36,7 +36,7 @@ from .engine import (
     build_yield_idle_proposal,
     utc_now,
 )
-from .money import money
+from .money import ars, dots, money
 from .schemas import PlanRule, Proposal, RuleKind
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ _ALLOWED_TOOLS: tuple[dict[str, Any], ...] = (
         "type": "function",
         "function": {
             "name": "belo_get_balances",
-            "description": "Obtiene los saldos disponibles en belo por moneda (ARGt=pesos argentinos, USDT, USDC, BTC, etc.) y tasas de rendimiento.",
+            "description": "Obtiene los saldos disponibles en belo por moneda (ARGt=pesos argentinos, USDT, USDC, DAI, BTC, ETH) y tasas de rendimiento.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
@@ -64,7 +64,7 @@ _ALLOWED_TOOLS: tuple[dict[str, Any], ...] = (
         "type": "function",
         "function": {
             "name": "belo_list_transactions",
-            "description": "Lista movimientos recientes de la cuenta belo (depósitos, swaps, transferencias).",
+            "description": "Lista movimientos recientes de la cuenta belo (depósitos, swaps, transferencias, tarjeta, PIX, rendimientos).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -93,12 +93,12 @@ _ALLOWED_TOOLS: tuple[dict[str, Any], ...] = (
         "type": "function",
         "function": {
             "name": "belo_preview_swap",
-            "description": "Cotiza una conversión entre USDT y ARGt sin mover plata real.",
+            "description": "Cotiza una conversión entre monedas (ej: USDT/ARGt) sin mover plata real.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "pairCode": {"type": "string", "description": "Ej: USDT/ARGt"},
-                    "quoteAmount": {"type": "string", "description": "Monto decimal como string, ej: 10.00"},
+                    "quoteAmount": {"type": "string", "description": "Monto decimal como string, ej: 100.00"},
                     "quoteCurrency": {"type": "string", "description": "Ej: USDT o ARGt"},
                     "type": {"type": "string", "enum": ["BUY", "SELL"]},
                 },
@@ -110,7 +110,7 @@ _ALLOWED_TOOLS: tuple[dict[str, Any], ...] = (
 
 _ALLOWED_TOOL_NAMES = {t["function"]["name"] for t in _ALLOWED_TOOLS}
 
-_ANALYZE_SYSTEM_PROMPT = """Sos el Agente financiero de Ramas conectado a la cuenta real de belo del usuario.
+_ANALYZE_SYSTEM_PROMPT = """Sos el Agente financiero de Ramas evaluando la cuenta del usuario.
 Tu rol es:
 1. Consultar las herramientas de belo que necesites (balances, transacciones recientes, vaults o preview_swap).
 2. Evaluar el plan activo del usuario (`rule`) y las propuestas pendientes.
@@ -119,7 +119,7 @@ Tu rol es:
   "decision": "propose" | "wait",
   "operation": "save_income" | "buy_on_rate" | "convert_on_rate" | "yield_idle" | null,
   "amount_usd": <number o null>,
-  "reason": "<explicación en español rioplatense basada en los datos reales, máx 220 chars, sin empezar con '¿Por qué?', usando solo **negritas**>",
+  "reason": "<explicación en español rioplatense basada en los datos, máx 220 chars, sin empezar con '¿Por qué?', usando solo **negritas**>",
   "message": "<resumen corto para mostrar al usuario>"
 }
 
@@ -131,10 +131,30 @@ Reglas estrictas:
 - Formato de montos obligatorio: dólares con `US$` y punto de miles (ej: `US$1.200`, `US$2,40`), pesos argentinos con `$` sin decimales (ej: `$200.000`).
 - En `reason` prohibido usar listas (`-`, `*`), encabezados (`#`), backticks (`` ` ``) ni links Markdown: solo texto plano y `**negritas**` cerradas."""
 
-_ASK_SYSTEM_PROMPT = """Sos el asistente financiero de Ramas conectado en vivo con la cuenta belo del usuario.
-Usá las herramientas de belo (balances, movimientos, vaults, preview_swap) para responder con datos reales, en español rioplatense claro, cercano y conciso.
-Formateá siempre dólares con `US$` y punto de miles (ej: `US$1.200`) y pesos argentinos con `$` sin decimales (ej: `$200.000`).
-Nunca digas que ejecutaste o moviste dinero (solo consultás o cotizás) y nunca muestres nombres técnicos de tools ni códigos de error internos."""
+_ASK_SYSTEM_PROMPT = """Sos el asistente financiero de Ramas, un copiloto experto en finanzas personales y en el funcionamiento completo de la app Ramas.
+Respondé siempre en español rioplatense (vos), claro, cercano y conciso.
+
+Todo lo que tenés que saber sobre Ramas:
+- Qué es Ramas: un copiloto financiero que convierte reglas simples ("ramas") en propuestas concretas sobre tu cuenta belo. **Nunca se mueve plata sin tu OK explícito.**
+- Las 7 reglas ("ramas") disponibles:
+  1. `save_pct`: guardar un porcentaje (5 %..80 %) de cada cobro en dólares.
+  2. `save_fixed`: guardar un monto fijo en dólares (US$10..US$500) por cada cobro.
+  3. `yield_idle`: poner a rendir en bóveda lo que no uses en X días (1..30 días).
+  4. `convert_on_rate`: pasar dólares a pesos si el dólar baja de cierto valor ($1.000..$1.500).
+  5. `buy_on_rate`: comprar dólares si el dólar baja de cierto valor ($1.000..$1.500).
+  6. `buy_monthly`: comprar un monto fijo en dólares (US$10..US$500) todos los meses.
+  7. `save_goal`: guardar un porcentaje de cada cobro hasta juntar una meta en dólares (US$500..US$10.000).
+  Cada regla además tiene un límite máximo por operación (`limit`) y un colchón en pesos que nunca se toca (`cushion`).
+- Simulador: antes de activar una regla, comparás 6 meses históricos entre **"Lo que hiciste"** (sin plan) vs **"Con este plan"**, viendo 3 escenarios posibles.
+- Flujo de aprobación (`/aprobar`): cuando se dispara una regla, se crea una propuesta pendiente con vencimiento, detalle exacto y cotización. Si el dólar cambia más de 1 %, la propuesta se cancela y se arma una nueva. Las bóvedas de rendimiento son solo lectura desde belo MCP (se mueven desde la app de belo).
+- Conexión con Belo (`/belo`): vinculás tu cuenta real por OAuth PKCE para consultar saldos, bóvedas, movimientos y ejecutar swaps únicamente cuando aprobás una propuesta.
+
+Reglas estrictas para tus respuestas:
+- Tené en cuenta la fuente de datos indicada en el contexto: `"simulada (cuenta demo / Belo simulado)"`, `"en vivo (Belo conectado)"` o `"cuenta Ramas sin Belo conectado"`. Aclará con naturalidad cuando estés mostrando datos simulados de demo o cuando falte conectar Belo.
+- Si tenés herramientas de belo disponibles, consultalas para dar números reales/simulados exactos; NUNCA inventes saldos, tasas ni cotizaciones.
+- Formateá siempre dólares con `US$` y punto de miles (ej: `US$1.200`, `US$2,40`) y pesos argentinos con `$` sin decimales (ej: `$200.000`).
+- Nunca digas que ejecutaste o moviste dinero desde el chat (solo consultás, cotizás o sugerís aprobar/simular).
+- Nunca muestres nombres técnicos de tools (como `belo_get_balances`) ni códigos de error internos."""
 
 
 def _sanitize_rich_reason(text: str, *, max_len: int = 220) -> str:
@@ -177,6 +197,18 @@ def _parse_json_safe(text: str) -> dict[str, Any] | None:
         return None
 
 
+def _fmt_bal_amount(currency: str, raw_amount: str) -> str:
+    try:
+        val = float(Decimal(str(raw_amount)))
+    except Exception:
+        return f"{raw_amount} {currency}"
+    if currency in _ARS_CODES:
+        return f"{ars(val)} ({currency})"
+    if currency in _USD_STABLECOINS:
+        return f"{money(val)} ({currency})"
+    return f"{raw_amount} {currency}"
+
+
 @dataclass
 class AgentRunResult:
     decision: str
@@ -186,6 +218,8 @@ class AgentRunResult:
     synced_tx_id: Optional[str] = None
     agent_used: bool = False
     tools_used: list[dict[str, Any]] = field(default_factory=list)
+    actions: list[dict[str, Any]] = field(default_factory=list)
+    suggestions: list[str] = field(default_factory=list)
 
 
 async def _execute_safe_tool(
@@ -310,6 +344,129 @@ def _deterministic_eval(
     return None, None, "Cuenta sincronizada con belo. Por ahora no conviene mover plata."
 
 
+def _build_actions_and_suggestions(
+    *,
+    question: str,
+    reply: str,
+    mode: str,
+    rule: Optional[PlanRule],
+    account_summary: dict[str, Any],
+    account_context: dict[str, Any],
+    screen_context: str | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Genera acciones de UI seguras y sugerencias de seguimiento según contexto."""
+    # Se decide por la pregunta (lo que el usuario quiere hacer): las respuestas son
+    # largas y casi siempre mencionan "plan", "dólar" o "movimiento".
+    text = question.lower()
+    pending_count = int(account_context.get("pending_count", 0) or 0)
+    rate = float(account_summary.get("rate", 1280) or 1280)
+    actions: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+
+    def add_action(label: str, kind: str, payload: dict[str, Any] | None = None) -> None:
+        if len(actions) >= 3:
+            return
+        pl = payload or {}
+        dedup_key = f"{kind}:{json.dumps(pl, sort_keys=True)}"
+        if dedup_key in seen_keys:
+            return
+        seen_keys.add(dedup_key)
+        actions.append({"label": label, "kind": kind, "payload": pl})
+
+    if pending_count > 0 and any(
+        w in text for w in ("aprob", "propuesta", "pendiente", "hola", "buenas", "qué hago", "que hago")
+    ):
+        add_action(
+            f"Revisar {pending_count} propuesta pendiente" if pending_count == 1 else f"Revisar {pending_count} propuestas",
+            "navigate",
+            {"path": "/aprobar"},
+        )
+
+    if any(w in text for w in ("paus", "reanud", "frenar", "detener")):
+        add_action("Ir a mis planes", "navigate", {"path": "/planes"})
+        return actions[:3], [
+            "¿Qué pasa con mis propuestas si pauso?",
+            "¿Cómo creo una variante de mi plan?",
+            "¿Cuánto gasté el último mes?",
+        ]
+
+    if any(w in text for w in ("meta", "objetivo", "viaj", "juntar", "auto", "emergencia")):
+        add_action("Armar un objetivo con IA", "open_goal")
+
+    if any(w in text for w in ("rend", "vault", "bóveda", "boveda", "tasa", "parada")):
+        add_action(
+            "Simular poner saldo a rendir",
+            "simulate_rule",
+            {"rule": PlanRule(kind=RuleKind.YIELD_IDLE, value=7, limit=500, cushion=200000, goal=0).canonical_dict()},
+        )
+    elif any(w in text for w in ("cotiz", "dólar", "dolar", "swap", "barato", "baja")):
+        target_rate = int(max(1000, min(1500, round(rate * 0.97 / 10) * 10)))
+        add_action(
+            f"Simular compra si baja de {dots(target_rate)}",
+            "simulate_rule",
+            {"rule": PlanRule(kind=RuleKind.BUY_ON_RATE, value=target_rate, limit=500, cushion=200000, goal=0).canonical_dict()},
+        )
+    elif any(w in text for w in ("ahorr", "regla", "rama", "simul", "plan", "cobro", "sueldo")):
+        sample_rule = (
+            rule.canonical_dict()
+            if rule is not None
+            else PlanRule(kind=RuleKind.SAVE_PCT, value=25, limit=500, cushion=200000, goal=0).canonical_dict()
+        )
+        add_action("Simular este plan", "simulate_rule", {"rule": sample_rule})
+
+    if any(w in text for w in ("historial", "movimiento", "gast", "transac", "cobré", "cobre")):
+        add_action("Ver historial en Ramas", "navigate", {"path": "/historial"})
+
+    if mode != "belo" and (
+        mode == "live"
+        or any(w in text for w in ("belo", "conectar", "vincular", "real", "oauth", "demo"))
+    ):
+        add_action("Conectar mi cuenta Belo", "open_belo")
+
+    if not actions:
+        if rule is None:
+            add_action("Crear mi primer plan", "navigate", {"path": "/plan/nuevo"})
+        else:
+            add_action("Ver mis planes", "navigate", {"path": "/planes"})
+        if mode != "belo":
+            add_action("Conectar mi cuenta Belo", "open_belo")
+
+    suggestions: list[str] = []
+    if mode == "live":
+        suggestions = [
+            "¿Cómo conecto mi cuenta real de Belo?",
+            "¿Cómo funciona Ramas paso a paso?",
+            "Sugerime un plan para ahorrar todos los meses",
+        ]
+    elif any(w in text for w in ("bóveda", "boveda", "vault", "rend", "tasa")):
+        suggestions = [
+            "¿Cuáles fueron mis últimos movimientos?",
+            "¿A cuánto cotiza el USDT hoy?",
+            "¿Cómo pongo a rendir dólares con una rama?",
+        ]
+    elif any(w in text for w in ("ramas", "funciona", "aprob", "simulador", "regla")):
+        suggestions = [
+            "¿Qué saldo y tasas tengo hoy?",
+            "¿Qué me conviene según mi plan actual?",
+            "¿Cómo armo un plan para una meta en dólares?",
+        ]
+    else:
+        suggestions = [
+            "¿Qué tasas pagan mis bóvedas?",
+            "Mostrame mis últimos movimientos",
+            "¿Cómo se aprueban las propuestas?",
+        ]
+
+    if screen_context and "/aprobar" in screen_context and pending_count > 0:
+        suggestions = [
+            "¿Por qué se generó mi propuesta pendiente?",
+            "¿Qué pasa si cambia el dólar antes de aprobar?",
+            "¿Cómo funciona el colchón en pesos?",
+        ]
+
+    return actions[:3], suggestions[:3]
+
+
 class BeloAgent:
     """Agente IA sobre DeepSeek + herramientas seguras de belo_mcp."""
 
@@ -361,21 +518,27 @@ class BeloAgent:
     async def _run_tool_loop(
         self,
         *,
-        client: BeloMCPClient,
+        client: Optional[BeloMCPClient],
         system_prompt: str,
         user_prompt: str,
+        history: list[dict[str, str]] | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         url = f"{self.settings.deepseek_base_url.rstrip('/')}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.settings.deepseek_api_key}",
             "Content-Type": "application/json",
         }
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+        if history:
+            for item in history[-20:]:
+                role = item.get("role")
+                content = str(item.get("content") or "").strip()
+                if role in ("user", "assistant") and content:
+                    messages.append({"role": role, "content": content})
+        messages.append({"role": "user", "content": user_prompt})
+
         traces: list[dict[str, Any]] = []
-        max_steps = max(1, self.settings.agent_max_steps)
+        max_steps = 1 if client is None else max(1, self.settings.agent_max_steps)
         budget = max(2.0, float(self.settings.agent_timeout_seconds))
         deadline = time.monotonic() + budget
 
@@ -391,9 +554,11 @@ class BeloAgent:
                     "model": self.settings.deepseek_model,
                     "temperature": 0.1,
                     "messages": messages,
-                    "tools": list(_ALLOWED_TOOLS),
-                    "tool_choice": "auto" if step < max_steps - 1 else "none",
                 }
+                if client is not None:
+                    body["tools"] = list(_ALLOWED_TOOLS)
+                    body["tool_choice"] = "auto" if step < max_steps - 1 else "none"
+
                 resp = await http.post(
                     url,
                     headers=headers,
@@ -405,7 +570,7 @@ class BeloAgent:
                 msg = data["choices"][0]["message"]
                 tool_calls = msg.get("tool_calls") or []
 
-                if not tool_calls:
+                if not tool_calls or client is None:
                     return str(msg.get("content") or ""), traces
 
                 messages.append({
@@ -443,9 +608,10 @@ class BeloAgent:
         dolares_usd: float,
         rate: float,
         recent_history: list[dict[str, Any]] | None = None,
+        data_source: str = "en vivo (Belo conectado)",
     ) -> AgentRunResult:
         """
-        Analiza el estado real en belo y decide si proponer un movimiento.
+        Analiza el estado en belo (real o simulado) y decide si proponer un movimiento.
         Si DeepSeek está configurado lo usa con tool-calling; cualquier monto
         propuesto se valida siempre con engine.py antes de emitirse.
         """
@@ -474,6 +640,7 @@ class BeloAgent:
             )
 
         context_payload = {
+            "data_source": data_source,
             "active_rule": rule.canonical_dict() if rule else None,
             "rule_title": rule.title if rule else None,
             "paused": paused,
@@ -558,53 +725,416 @@ class BeloAgent:
             tools_used=traces,
         )
 
-    async def ask(
+    async def _answer_without_llm(
         self,
         *,
-        client: BeloMCPClient,
+        client: Optional[BeloMCPClient],
         question: str,
         rule: Optional[PlanRule],
         paused: bool,
         account_summary: dict[str, Any],
-    ) -> AgentRunResult:
-        """Responde preguntas en español consultando en vivo el MCP de belo."""
-        if not self.settings.has_deepseek:
-            plan_txt = rule.title if rule else "sin plan activo"
-            if paused and rule:
-                plan_txt += " (en pausa)"
-            reply = (
-                f"Hoy en belo tenés ~US${account_summary['pesos']} en pesos, "
-                f"US${account_summary['dolares']} en dólares y "
-                f"US${account_summary['rendimiento']} en rendimiento "
-                f"(cotización referencia ${account_summary['rate']}). "
-                f"Tu plan actual es: {plan_txt}."
-            )
-            return AgentRunResult(decision="reply", message=reply, reply=reply, agent_used=False)
+        mode: str,
+        account_context: dict[str, Any],
+        error_hint: str | None = None,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Genera una respuesta determinista rica usando herramientas seguras de lectura."""
+        q = question.strip().lower()
+        traces: list[dict[str, Any]] = []
+        plan_txt = rule.title if rule else "sin plan activo"
+        if paused and rule:
+            plan_txt += " (en pausa)"
 
+        def _reply(body: str) -> tuple[str, list[dict[str, Any]]]:
+            if error_hint:
+                return f"No pude usar el asistente IA en este momento ({error_hint}), pero te respondo:\n\n{body}", traces
+            return body, traces
+
+        # 0) Saludo: qué puede hacer el asistente (sin volcar datos).
+        if re.fullmatch(r"\s*(hola|holi|buenas|buen d[ií]a|buenas tardes|buenas noches|hey|qu[eé] tal)[\s!.?¡¿]*", q):
+            return _reply(
+                "¡Hola! Soy tu asistente de Ramas. Puedo ayudarte con:\n"
+                "• **Tu plata**: saldos, cuánto gastaste o cobraste, bóvedas y rendimientos.\n"
+                "• **Planes**: armar uno con tus palabras, juntar para una meta o comparar ideas en el simulador.\n"
+                "• **La app**: cómo funcionan las ramas, cómo aprobar o pausar.\n"
+                "Nunca muevo plata: todo pasa por tu **Aprobar**."
+            )
+
+        if any(w in q for w in ("qué es una rama", "que es una rama", "qué es rama", "que es rama")):
+            return _reply(
+                "Una **rama** es una regla automática para tu plata, por ejemplo *guardar el 30 % de cada cobro en dólares*. "
+                "Antes de activarla la probás con tus últimos 6 meses, y podés crear **variantes** (otras ramas) para compararlas. "
+                "Cuando se cumple, tu agente te propone el movimiento y vos decidís."
+            )
+
+        if any(w in q for w in ("paus", "frenar", "freno", "detener", "desactivar")):
+            state = "Tu plan ya está **en pausa**." if paused else (f"Tu plan activo es **{plan_txt}**." if rule else "Hoy no tenés un plan activo.")
+            return _reply(
+                f"{state} Para pausarlo o reanudarlo andá a **Planes → Pausar mi plan** (o desde Historial). "
+                "En pausa, tu agente no propone nada y las propuestas pendientes se cancelan. No se mueve plata."
+            )
+
+        # 1) Preguntas de ayuda sobre el funcionamiento de Ramas
+        if any(w in q for w in ("cómo funciona", "como funciona", "qué es ramas", "que es ramas", "cómo empiezo", "como empiezo")):
+            body = (
+                "**Ramas** convierte reglas simples en propuestas automáticas sobre tu cuenta:\n"
+                "1. Creás una **rama** escribiendo qué querés hacer (o eligiendo un objetivo).\n"
+                "2. La simulás contra tus últimos 6 meses (**Lo que hiciste** vs **Con este plan**) antes de activarla.\n"
+                "3. Cuando se cumple tu regla, te preparamos una propuesta en **Aprobar**. **Nada se mueve sin tu OK.**"
+            )
+            if error_hint:
+                return f"No pude usar el asistente IA en este momento ({error_hint}), pero te resumo:\n\n{body}", traces
+            return body, traces
+
+        if any(w in q for w in ("qué son las ramas", "que son las ramas", "tipos de plan", "reglas disponibles", "7 reglas")):
+            body = (
+                "Las **ramas** son reglas financieras automáticas con tope por operación y colchón intocable en pesos. "
+                "Tenés 7 opciones: guardar un **%** de cada cobro, guardar un **monto fijo**, **poner a rendir** lo que no usás en X días, "
+                "**comprar dólares** o **pasar a pesos** si baja de cierta cotización, **compra mensual fija**, o ahorrar un % hasta una **meta**."
+            )
+            return (f"No pude usar el asistente IA ({error_hint}), pero {body}" if error_hint else body), traces
+
+        if any(w in q for w in ("aprueban", "aprobar", "propuesta", "mueve plata", "seguridad", "cancel")):
+            pending = int(account_context.get("pending_count", 0) or 0)
+            pend_note = f" Hoy tenés **{pending}** pendiente de aprobación." if pending > 0 else " Hoy no tenés propuestas pendientes."
+            body = (
+                "Cada vez que se dispara tu plan, el agente arma una propuesta con monto exacto, cotización y vencimiento. "
+                "Solo se ejecuta cuando tocás **Aprobar** (si el dólar varía más de 1 %, se cancela y arma una nueva). "
+                "El chat nunca ejecuta transferencias ni swaps por su cuenta." + pend_note
+            )
+            return (f"No pude usar el asistente IA ({error_hint}), pero te explico:\n\n{body}" if error_hint else body), traces
+
+        if any(w in q for w in ("simulador", "simular", "lo que hiciste", "escenarios")):
+            body = (
+                "El **simulador** compara los últimos 6 meses entre **Lo que hiciste** (sin regla) y **Con este plan**, "
+                "mostrando 3 escenarios distintos según la evolución del dólar y tus ingresos antes de que actives nada."
+            )
+            return (f"No pude usar el asistente IA ({error_hint}), pero {body}" if error_hint else body), traces
+
+        if any(w in q for w in ("conecto belo", "conectar belo", "vincular belo", "oauth", "belotag")):
+            status_txt = "Tu cuenta ya está conectada a belo." if mode == "belo" else "Todavía no vinculaste tu cuenta real de belo."
+            body = (
+                f"{status_txt} Podés conectarla desde **Conectar Belo** con autorización segura OAuth: "
+                "Ramas lee tus saldos, bóvedas y movimientos, y solo ejecuta swaps cuando aprobás una propuesta."
+            )
+            return (f"No pude usar el asistente IA ({error_hint}), pero {body}" if error_hint else body), traces
+
+        # 2) Preguntas de plata: se responde lo que se preguntó (no un volcado genérico).
+        rate = float(account_summary.get("rate", 1280) or 1280)
+        is_live_data = mode == "belo"
+        source = "tu cuenta de belo" if is_live_data else ("tu cuenta simulada" if mode == "demo" else "tu cuenta")
+
+        def has(*words: str) -> bool:
+            return any(w in q for w in words)
+
+        wants_spend = has("gast", "gasto", "en qué se me va", "en que se me va", "consumo")
+        wants_income = has("cobr", "ingres", "sueldo", "me pagaron", "entró", "entro plata")
+        wants_vaults = has("vault", "bóveda", "boveda", "rend", "tasa", "apy", "interés", "interes")
+        wants_moves = has("movimiento", "transac", "historial", "últim", "ultim")
+        wants_rate = has("cotiz", "precio del d", "a cuánto", "a cuanto", "dólar hoy", "dolar hoy")
+        wants_buy = has("conviene", "comprar d", "compro d", "dolariz", "invert", "inflaci")
+        wants_goal = has("ahorrar para", "juntar", "viaje", "meta", "objetivo", "fondo de emergencia")
+        wants_balance = has("saldo", "cuánto tengo", "cuanto tengo", "mi plata", "balance", "resumen", "dólares tengo", "dolares tengo", "patrimonio")
+
+        async def _txs() -> list[dict[str, Any]]:
+            if client is None:
+                return []
+            raw, trace = await _execute_safe_tool(client, "belo_list_transactions", {"limit": 100})
+            traces.append(trace)
+            data = (_parse_json_safe(raw) or {}).get("data")
+            return data if isinstance(data, list) else []
+
+        def _usd(amount: Any, currency: str) -> float | None:
+            try:
+                val = abs(float(Decimal(str(amount))))
+            except Exception:
+                return None
+            if currency in _ARS_CODES:
+                return val / rate if rate else None
+            if currency in _USD_STABLECOINS:
+                return val
+            return None  # cripto: sin precio confiable acá
+
+        def _recent(items: list[dict[str, Any]], days: int = 30) -> list[dict[str, Any]]:
+            limit = datetime.now(timezone.utc) - timedelta(days=days)
+            out = []
+            for t in items:
+                try:
+                    created = datetime.fromisoformat(str(t.get("createdAt", "")).replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                if created >= limit and t.get("status") == "success":
+                    out.append(t)
+            return out
+
+        _CATS = {
+            "vivienda": "alquiler", "supermercado": "súper", "servicios": "servicios",
+            "transporte": "transporte", "gastronomia": "salidas y comida", "suscripciones": "suscripciones",
+            "compras": "compras", "farmacia": "farmacia", "viajes": "viajes", "transferencia": "transferencias",
+            "ahorro": "ahorro",
+        }
+
+        if wants_spend and client is not None:
+            out = [t for t in _recent(await _txs()) if t.get("type") in ("withdrawal", "transfer", "pix_payout")]
+            by_cat: dict[str, float] = {}
+            for t in out:
+                usd = _usd(t.get("amount"), str(t.get("currency", "")))
+                if usd is None:
+                    continue
+                cat = _CATS.get(str((t.get("metadata") or {}).get("category", "")), "otros")
+                by_cat[cat] = by_cat.get(cat, 0.0) + usd
+            total = sum(by_cat.values())
+            if total <= 0:
+                return _reply(f"En los últimos 30 días no veo gastos en {source}.")
+            top = sorted(by_cat.items(), key=lambda kv: kv[1], reverse=True)[:4]
+            lines = "\n".join(f"• **{name}**: {money(round(v))} ({round(v / total * 100)} %)" for name, v in top)
+            return _reply(
+                f"En los últimos 30 días gastaste unos **{money(round(total))}** "
+                f"({ars(round(total * rate))}) en {len(out)} movimientos. Lo que más pesó:\n{lines}"
+            )
+
+        if wants_income and client is not None:
+            ins = [t for t in _recent(await _txs()) if t.get("type") == "deposit"]
+            total = sum(v for t in ins if (v := _usd(t.get("amount"), str(t.get("currency", "")))) is not None)
+            if not ins:
+                return _reply(f"En los últimos 30 días no veo cobros en {source}.")
+            last = ins[0]
+            return _reply(
+                f"En los últimos 30 días te entraron **{money(round(total))}** en {len(ins)} cobro(s). "
+                f"El último: {last.get('description') or 'cobro'} por "
+                f"**{_fmt_bal_amount(str(last.get('currency', '')), str(last.get('amount', '0')))}**."
+            )
+
+        if wants_vaults and client is not None:
+            raw_v, trace_v = await _execute_safe_tool(client, "belo_list_vaults", {})
+            traces.append(trace_v)
+            v_items = (_parse_json_safe(raw_v) or {}).get("data")
+            v_items = v_items if isinstance(v_items, list) else []
+            if not v_items:
+                return _reply("No tenés bóvedas con saldo en este momento.")
+            lines, total = [], 0.0
+            for v in v_items[:5]:
+                details = v.get("details") or {}
+                name = details.get("name") or f"Bóveda {v.get('currencyCode', '')}"
+                ccy = str(v.get("currencyCode", ""))
+                usd = _usd(v.get("balance"), ccy)
+                total += usd or 0.0
+                lines.append(
+                    f"• **{name}**: {_fmt_bal_amount(ccy, str(v.get('balance', '0')))}"
+                    + (f", rinde {v.get('rate')} anual" if v.get("rate") else "")
+                )
+            return _reply(
+                f"Tenés **{len(v_items)} bóvedas** (unos **{money(round(total))}** en pesos y dólares, sin contar cripto):\n" + "\n".join(lines)
+            )
+
+        if wants_moves and client is not None:
+            items = (await _txs())[:5]
+            if not items:
+                return _reply(f"Todavía no hay movimientos en {source}.")
+            lines = [
+                f"• {t.get('description') or t.get('type') or 'Movimiento'}: "
+                f"**{_fmt_bal_amount(str(t.get('currency', '')), str(t.get('amount', '0')))}**"
+                + (" · pendiente" if t.get("status") == "pending" else "")
+                for t in items
+            ]
+            return _reply("Tus últimos movimientos:\n" + "\n".join(lines))
+
+        price_txt = None
+        if (wants_rate or wants_buy) and client is not None:
+            raw_sw, trace_sw = await _execute_safe_tool(
+                client,
+                "belo_preview_swap",
+                {"pairCode": "USDT/ARGt", "quoteAmount": "100.00", "quoteCurrency": "USDT", "type": "BUY"},
+            )
+            traces.append(trace_sw)
+            price = (_parse_json_safe(raw_sw) or {}).get("price")
+            if price:
+                try:
+                    price_txt = dots(float(price))
+                except ValueError:
+                    price_txt = str(price)
+
+        if wants_buy:
+            plan_line = f" Tu plan actual es **{plan_txt}**." if rule else ""
+            return _reply(
+                (f"Hoy 1 dólar (USDT) cotiza **${price_txt}**. " if price_txt else "")
+                + "No te doy recomendaciones de inversión, pero sí podés **probar ideas sin mover plata**: "
+                "por ejemplo *comprar dólares si baja de cierta cotización* o *comprar un monto fijo todos los meses*, "
+                "y ver en el simulador cómo te habría ido con tus últimos 6 meses." + plan_line
+            )
+
+        if wants_rate and price_txt:
+            return _reply(f"Hoy 1 dólar (USDT) cotiza **${price_txt}** en belo (solo consulta, no se movió plata).")
+
+        if wants_goal:
+            return _reply(
+                "Para juntar para algo, usá **Quiero juntar para algo**: me decís cuánto y para cuándo "
+                "(ej.: *US$3.000 en 10 meses para un viaje*), hago las cuentas con tus cobros y gastos, "
+                "te muestro 2 o 3 caminos y los comparás antes de activar. Si la meta no entra en lo que te sobra por mes, te aviso."
+            )
+
+        # Saldos: si lo preguntó, o si no entendí qué quería (con aviso).
+        snapshot = (
+            f"{money(account_summary['pesos'])} en pesos, {money(account_summary['dolares'])} en dólares "
+            f"y {money(account_summary['rendimiento'])} en rendimiento (1 US$ = ${dots(rate)})"
+        )
+        if wants_balance and client is not None:
+            raw_bal, trace_bal = await _execute_safe_tool(client, "belo_get_balances", {})
+            traces.append(trace_bal)
+            bal_items = (_parse_json_safe(raw_bal) or {}).get("data")
+            bal_items = bal_items if isinstance(bal_items, list) else []
+            pesos = [b for b in bal_items if str(b.get("currencyCode")) in _ARS_CODES]
+            stables = [b for b in bal_items if str(b.get("currencyCode")) in _USD_STABLECOINS]
+            crypto = [b for b in bal_items if b not in pesos and b not in stables and float(b.get("available") or 0) > 0]
+            lines = []
+            for b in pesos:
+                lines.append(f"• **Pesos**: {_fmt_bal_amount(str(b['currencyCode']), str(b.get('available', '0')))}")
+            if stables:
+                st_total = sum(_usd(b.get("available"), str(b["currencyCode"])) or 0 for b in stables)
+                detail = ", ".join(f"{b['currencyCode']} {money(round(float(b.get('available') or 0)))}" for b in stables)
+                lines.append(f"• **Dólares**: {money(round(st_total))} ({detail})")
+            if crypto:
+                lines.append("• **Cripto**: " + ", ".join(f"{b.get('available')} {b['currencyCode']}" for b in crypto))
+            if lines:
+                return _reply(f"En {source} tenés:\n" + "\n".join(lines) + f"\n\nEn Ramas: {snapshot}.")
+        if wants_balance:
+            return _reply(f"Hoy tenés {snapshot}.")
+
+        return _reply(
+            "No estoy seguro de haber entendido. Puedo contarte **cuánto gastaste o cobraste**, "
+            "**tus saldos y bóvedas**, ayudarte a **armar un plan o una meta**, o explicarte **cómo funciona Ramas**. "
+            "¿Sobre qué querés saber?"
+        )
+
+    async def ask(
+        self,
+        *,
+        client: Optional[BeloMCPClient],
+        question: str,
+        rule: Optional[PlanRule],
+        paused: bool,
+        account_summary: dict[str, Any],
+        history: list[dict[str, str]] | None = None,
+        screen_context: str | None = None,
+        mode: str = "demo",
+        account_context: dict[str, Any] | None = None,
+        data_source: str | None = None,
+    ) -> AgentRunResult:
+        """Responde preguntas en español rioplatense con soporte multi-turno y acciones."""
+        ctx_extra = account_context or {}
+        resolved_source = data_source or (
+            "cuenta Ramas sin Belo conectado"
+            if client is None
+            else ("en vivo (Belo conectado)" if mode == "belo" else "simulada (cuenta demo / Belo simulado)")
+        )
+
+        actions, suggestions = _build_actions_and_suggestions(
+            question=question,
+            reply="",
+            mode=mode,
+            rule=rule,
+            account_summary=account_summary,
+            account_context=ctx_extra,
+            screen_context=screen_context,
+        )
+
+        if not self.settings.has_deepseek:
+            reply, traces = await self._answer_without_llm(
+                client=client,
+                question=question,
+                rule=rule,
+                paused=paused,
+                account_summary=account_summary,
+                mode=mode,
+                account_context=ctx_extra,
+            )
+            actions, suggestions = _build_actions_and_suggestions(
+                question=question,
+                reply=reply,
+                mode=mode,
+                rule=rule,
+                account_summary=account_summary,
+                account_context=ctx_extra,
+                screen_context=screen_context,
+            )
+            return AgentRunResult(
+                decision="reply",
+                message=reply,
+                reply=reply,
+                agent_used=False,
+                tools_used=traces,
+                actions=actions,
+                suggestions=suggestions,
+            )
+
+        full_context = {
+            "mode": mode,
+            "data_source": resolved_source,
+            "screen_context": screen_context,
+            "account_summary": account_summary,
+            "active_rule": rule.canonical_dict() if rule else None,
+            "rule_title": rule.title if rule else None,
+            "paused": paused,
+            **ctx_extra,
+        }
         prompt = (
-            f"Contexto de la cuenta en Ramas: {json.dumps(account_summary, ensure_ascii=False)} | "
-            f"Plan activo: {rule.title if rule else 'ninguno'} ({'pausado' if paused else 'activo'}).\n\n"
-            f"Pregunta del usuario: {question}"
+            f"Contexto actual de la cuenta en Ramas ({resolved_source}): "
+            f"{json.dumps(full_context, ensure_ascii=False)}\n\n"
+            f"Pregunta actual del usuario: {question}"
         )
         try:
             reply_text, traces = await self._run_tool_loop(
                 client=client,
                 system_prompt=_ASK_SYSTEM_PROMPT,
                 user_prompt=prompt,
+                history=history,
             )
-            clean_reply = reply_text.strip() or "Consulté tu cuenta belo, pero no pude armar una respuesta."
+            clean_reply = reply_text.strip() or "Consulté tu cuenta, pero no pude armar una respuesta clara."
+            actions, suggestions = _build_actions_and_suggestions(
+                question=question,
+                reply=clean_reply,
+                mode=mode,
+                rule=rule,
+                account_summary=account_summary,
+                account_context=ctx_extra,
+                screen_context=screen_context,
+            )
             return AgentRunResult(
                 decision="reply",
                 message=clean_reply,
                 reply=clean_reply,
                 agent_used=True,
                 tools_used=traces,
+                actions=actions,
+                suggestions=suggestions,
             )
         except Exception as exc:
             log_detail, user_hint = self._describe_llm_error(exc)
             logger.warning("Fallo en BeloAgent.ask (%s), devolviendo resumen local", log_detail)
-            reply = (
-                f"No pude consultar el asistente en este momento ({user_hint}), pero tu saldo actual es "
-                f"US${account_summary['pesos']} en pesos y US${account_summary['dolares']} en dólares."
+            reply, traces = await self._answer_without_llm(
+                client=client,
+                question=question,
+                rule=rule,
+                paused=paused,
+                account_summary=account_summary,
+                mode=mode,
+                account_context=ctx_extra,
+                error_hint=user_hint,
             )
-            return AgentRunResult(decision="reply", message=reply, reply=reply, agent_used=False)
+            actions, suggestions = _build_actions_and_suggestions(
+                question=question,
+                reply=reply,
+                mode=mode,
+                rule=rule,
+                account_summary=account_summary,
+                account_context=ctx_extra,
+                screen_context=screen_context,
+            )
+            return AgentRunResult(
+                decision="reply",
+                message=reply,
+                reply=reply,
+                agent_used=False,
+                tools_used=traces,
+                actions=actions,
+                suggestions=suggestions,
+            )

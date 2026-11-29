@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ramas/data/models.dart';
 import 'package:ramas/data/plan_parser.dart';
 import 'package:ramas/data/repository.dart';
-import 'package:ramas/ui/screens/plan_nuevo_screen.dart';
 
 void main() {
   group('intérprete de planes', () {

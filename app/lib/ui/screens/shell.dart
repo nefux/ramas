@@ -6,6 +6,7 @@ import '../../core/layout.dart';
 import '../../core/router.dart';
 import '../../core/theme/tokens.dart';
 import '../../state/providers.dart';
+import '../components/agent_sheet.dart';
 import '../components/brand.dart';
 import '../components/onboarding.dart';
 import '../components/states.dart';
@@ -172,9 +173,29 @@ class _ShellState extends ConsumerState<Shell>
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 20),
-                    // Sin "deslizar para actualizar" con mouse: botón a mano.
-                    child: wide
-                        ? TextButton.icon(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        if (wide)
+                          TextButton.icon(
+                            onPressed: () => showAgentSheet(context, ref),
+                            style: TextButton.styleFrom(
+                              foregroundColor: RamasColors.lime,
+                            ),
+                            icon: const Icon(Icons.auto_awesome_rounded),
+                            label: const Text('Asistente'),
+                          )
+                        else
+                          IconButton(
+                            tooltip: 'Asistente',
+                            color: RamasColors.lime,
+                            onPressed: () => showAgentSheet(context, ref),
+                            icon: const Icon(Icons.auto_awesome_rounded),
+                          ),
+                        // Sin "deslizar para actualizar" con mouse: botón a mano.
+                        if (wide)
+                          TextButton.icon(
                             onPressed: () => refreshAll(ref),
                             style: TextButton.styleFrom(
                               foregroundColor: RamasColors.onViolet,
@@ -182,12 +203,15 @@ class _ShellState extends ConsumerState<Shell>
                             icon: const Icon(Icons.refresh_rounded),
                             label: const Text('Actualizar'),
                           )
-                        : IconButton(
+                        else
+                          IconButton(
                             tooltip: 'Actualizar',
                             color: RamasColors.onViolet,
                             onPressed: () => refreshAll(ref),
                             icon: const Icon(Icons.refresh_rounded),
                           ),
+                      ],
+                    ),
                   ),
                 ),
               ),

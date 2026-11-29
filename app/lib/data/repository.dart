@@ -1,5 +1,6 @@
 import '../core/money.dart';
 import 'app_error.dart';
+import 'goal_parser.dart';
 import 'models.dart';
 import 'plan_parser.dart';
 
@@ -21,6 +22,12 @@ abstract class Repository {
 
   /// `POST /api/plans/interpret`: texto libre → regla (null si no se entiende).
   Future<PlanRule?> interpret(String text);
+
+  /// Versión rica de `POST /api/plans/interpret` con aclaraciones y sugerencias.
+  Future<InterpretResult> interpretRich(String text, {String? context});
+
+  /// `POST /api/goals/interpret`: objetivo en texto libre → metas y opciones.
+  Future<GoalInterpretResult> interpretGoal(String text);
 
   /// `POST /api/plans/simulate`: la regla contra los últimos 6 meses.
   Future<PlanResult> testPlan(PlanRule rule);
@@ -48,8 +55,12 @@ abstract class Repository {
 
   Future<void> beloDisconnect();
 
-  /// Pregunta en lenguaje natural sobre tu cuenta.
-  Future<AgentReply> askAgent(String question);
+  /// Pregunta en lenguaje natural sobre tu cuenta o sobre cómo funciona Ramas.
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  });
 }
 
 /// Error de belo cuando no hay servidor (cuenta de ejemplo local).
@@ -84,6 +95,93 @@ class DemoRepository implements Repository {
 
   final _proposals = <Proposal>[];
   final _history = <HistoryItem>[
+    const HistoryItem(
+      id: 'h12',
+      day: '1 jun',
+      time: '10:00',
+      title: 'Activaste tu primer plan',
+      sub: '"Guardar el 20 % de lo que cobro en dólares"',
+      amount: 0,
+      status: HistoryStatus.plan,
+      icon: HistoryIcon.plan,
+      why: 'Fue tu primera rama en Ramas: **20 % de cada cobro** a dólares.',
+      kv: [('Límite por movimiento', 'US\$500'), ('Nunca tocar', '\$200.000')],
+      tech: 'plan v0 · regla validada',
+    ),
+    const HistoryItem(
+      id: 'h11',
+      day: '3 jun',
+      time: '09:15',
+      title: 'Guardaste US\$240 en USDT',
+      sub: 'De tu cobro de US\$1.200',
+      amount: 240,
+      status: HistoryStatus.done,
+      icon: HistoryIcon.guardar,
+      why: 'Tu plan anterior decía: **guardar el 20 % de cada cobro**.',
+      kv: [
+        ('Moneda destino', 'USDT en belo'),
+        ('Aprobado por', 'Vos, 3 jun 09:15'),
+      ],
+      tech: 'exchange.fx · op 1a4f02c',
+    ),
+    const HistoryItem(
+      id: 'h10',
+      day: '18 jul',
+      time: '19:40',
+      title: 'Pagaste con tarjeta belo',
+      sub: 'Supermercado · \$48.640 en pesos',
+      amount: 38,
+      status: HistoryStatus.done,
+      icon: HistoryIcon.pesos,
+      why: 'Consumo habitual desde tu saldo en **ARGt / pesos**, sin tocar tus dólares ni tu colchón.',
+      kv: [
+        ('Medio', 'Tarjeta Mastercard belo'),
+        ('Monto en pesos', '\$48.640'),
+      ],
+      tech: 'belo.card.purchase · op 7f2c90e',
+    ),
+    const HistoryItem(
+      id: 'h9',
+      day: '5 ago',
+      time: '09:10',
+      title: 'Guardaste US\$240 en USDC',
+      sub: 'De tu cobro de US\$1.200',
+      amount: 240,
+      status: HistoryStatus.done,
+      icon: HistoryIcon.guardar,
+      why: 'Tu plan anterior decía: **guardar el 20 % de cada cobro**.',
+      kv: [
+        ('Moneda destino', 'USDC en belo'),
+        ('Aprobado por', 'Vos, 5 ago 09:10'),
+      ],
+      tech: 'exchange.fx · op 4d11b80',
+    ),
+    const HistoryItem(
+      id: 'h8',
+      day: '12 sep',
+      time: '08:05',
+      title: 'Ganaste por rendimiento',
+      sub: 'Tus vaults USDT y USDC rindieron',
+      amount: 2.15,
+      status: HistoryStatus.done,
+      icon: HistoryIcon.rend,
+      why: 'Tus dólares en **vaults de rendimiento** generaron intereses sin bloquear tu plata.',
+      kv: [('Tasa estimada', '6,4 % anual'), ('Acreditado en', 'USDT Vault')],
+      tech: 'belo.vault.yield · op 88a2e11',
+    ),
+    const HistoryItem(
+      id: 'h7',
+      day: '22 sep',
+      time: '13:18',
+      title: 'Pagaste con QR en pesos',
+      sub: 'Almuerzo y café · \$23.040 en pesos',
+      amount: 18,
+      status: HistoryStatus.done,
+      icon: HistoryIcon.pesos,
+      why: 'Gasto cotidiano en pesos respetando tu **colchón protegido**.',
+      kv: [('Medio', 'QR belo · ARPt'), ('Monto en pesos', '\$23.040')],
+      tech: 'belo.qr.pay · op 2b9d44f',
+    ),
     const HistoryItem(
       id: 'h6',
       day: '1 oct',
@@ -267,7 +365,39 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<PlanRule?> interpret(String text) async => parsePlan(text);
+  Future<PlanRule?> interpret(String text) async =>
+      (await interpretRich(text)).rule;
+
+  @override
+  Future<InterpretResult> interpretRich(String text, {String? context}) async {
+    final trimmed = text.trim();
+    final combined =
+        (context != null && context.trim().isNotEmpty && trimmed.isNotEmpty)
+        ? '$context $trimmed'
+        : trimmed;
+    final rule = parsePlan(trimmed) ?? parsePlan(combined);
+    if (rule != null) {
+      return InterpretResult(
+        understood: true,
+        rule: rule,
+        warnings: rule.warning == null ? const [] : [rule.warning!],
+      );
+    }
+    return InterpretResult(
+      understood: false,
+      reason: trimmed.isEmpty
+          ? 'Todavía no escribiste qué regla querés automatizar.'
+          : 'No encontré un porcentaje, monto en US\$, plazo en días o cotización clara en "$trimmed".',
+      ask: '¿Querés guardar un % de cada cobro, un monto fijo en dólares, poner a rendir lo que no usás o actuar cuando el dólar baje?',
+      suggestions: planExamples,
+    );
+  }
+
+  @override
+  Future<GoalInterpretResult> interpretGoal(String text) async {
+    final p = await profile();
+    return interpretGoalLocally(text, p);
+  }
 
   @override
   Future<PlanResult> testPlan(PlanRule r) async {
@@ -610,6 +740,369 @@ class DemoRepository implements Repository {
   Future<BeloSync> beloSync() => Future.error(_noBelo);
   @override
   Future<void> beloDisconnect() => Future.error(_noBelo);
+
   @override
-  Future<AgentReply> askAgent(String question) => Future.error(_noBelo);
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  }) async {
+    final q = _norm(question);
+    final prevTopic = history.reversed
+        .where((m) => m.role == 'user')
+        .map((m) => _norm(m.content))
+        .firstOrNull;
+    final effective =
+        (q.length < 24 &&
+            prevTopic != null &&
+            (q.contains('peso') ||
+                q.contains('detalle') ||
+                q.contains('mas') ||
+                q.contains('como') ||
+                q.contains('por que')))
+        ? '$prevTopic $q'
+        : q;
+
+    // Mismo reparto que la cuenta simulada de belo del backend (belo_mock_data.py).
+    final usdt = (_acc.dolares * .66).round();
+    final usdc = (_acc.dolares * .26).round();
+    final dai = (_acc.dolares - usdt - usdc).round();
+    final arsTotal = ars(_acc.pesos * _rate);
+
+    final planAction = const AgentAction(
+      label: 'Probar guardar el 30 %',
+      kind: 'open_result',
+      payload: {
+        'rule': {
+          'kind': 'save_pct',
+          'value': 30,
+          'limit': 500,
+          'cushion': 200000,
+          'goal': 0,
+        },
+      },
+    );
+    const goalAction = AgentAction(
+      label: 'Armar por objetivo',
+      kind: 'navigate',
+      payload: {'path': '/plan/objetivo'},
+    );
+    const plansAction = AgentAction(
+      label: 'Ver mis planes',
+      kind: 'navigate',
+      payload: {'path': '/planes'},
+    );
+    const approveAction = AgentAction(
+      label: 'Revisar pendientes',
+      kind: 'navigate',
+      payload: {'path': '/aprobar'},
+    );
+
+    if (_hasAny(effective, [
+      'funciona ramas',
+      'que es ramas',
+      'como funciona',
+    ])) {
+      return AgentReply(
+        'Ramas funciona en **3 pasos simples**:\n'
+        '1. **Elegís o contás tu plan** con tus palabras (por ejemplo, guardar un % cada vez que cobrás).\n'
+        '2. **Lo probás contra los últimos 6 meses** antes de activarlo.\n'
+        '3. **Tu agente propone y vos aprobás**: nunca mueve plata sin tu OK, y siempre respeta tu límite por movimiento y tu colchón en pesos.',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: const [('ramas_guide', true, 'Guía de Ramas')],
+        actions: [
+          const AgentAction(
+            label: 'Crear plan con tus palabras',
+            kind: 'navigate',
+            payload: {'path': '/plan/nuevo'},
+          ),
+          goalAction,
+        ],
+        suggestions: const [
+          '¿Qué son las ramas?',
+          '¿Cómo se aprueba un movimiento?',
+          '¿Cuál es mi saldo actual?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, ['rama', 'comparar'])) {
+      return AgentReply(
+        'Una **rama** es una variante de tu plan (como en Git, pero para tu plata). '
+        'Podés partir desde tu plan actual o de uno pasado, cambiar un porcentaje o un tope, y **comparar lado a lado** qué habría pasado en 6 meses antes de activarlo.\n\n'
+        'Ahora tenés **${_past.length} rama pasada** y ${_plan == null ? 'ningún plan activo' : 'tu plan activo: **${_plan!.rule.title}**'}.',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: [
+          (
+            'ramas_branches',
+            true,
+            '${_past.length + (_plan == null ? 0 : 1)} ramas analizadas',
+          ),
+        ],
+        actions: [plansAction, planAction],
+        suggestions: const [
+          '¿Qué plan me conviene este mes?',
+          '¿Cómo funciona el simulador?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, [
+      'aprueb',
+      'aprobar',
+      'ok',
+      'segur',
+      'movimiento',
+    ])) {
+      final pendingText = _proposals.isEmpty
+          ? 'Hoy no tenés propuestas pendientes.'
+          : 'Ahora mismo tenés **${_proposals.length} propuesta pendiente** (${_proposals.first.action}).';
+      return AgentReply(
+        'En Ramas **nada se mueve sin tu OK**. Cuando pasa algo en tu cuenta (como un cobro o una baja del dólar), tu agente crea una propuesta con:\n'
+        '• **Qué se movería** y en qué monedas.\n'
+        '• **Por qué** (qué regla de tu plan lo disparó).\n'
+        '• **Un vencimiento**: si no la aprobás a tiempo, vence sin mover plata.\n\n'
+        '$pendingText',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: [
+          (
+            'ramas_proposals',
+            true,
+            '${_proposals.length} pendientes revisadas',
+          ),
+        ],
+        actions: [
+          if (_proposals.isNotEmpty) approveAction,
+          const AgentAction(
+            label: 'Ver historial',
+            kind: 'navigate',
+            payload: {'path': '/historial'},
+          ),
+        ],
+        suggestions: const [
+          '¿Cuál es mi saldo?',
+          '¿Cómo funciona el simulador?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, ['simulador', 'simular', 'demo'])) {
+      return const AgentReply(
+        'En la cuenta de ejemplo podés usar el botón **SIMULAR** (arriba a la derecha en Inicio) para disparar eventos reales sin arriesgar plata:\n'
+        '• **Entra mi cobro**: suma US\$1.200 en pesos y dispara tu plan.\n'
+        '• **Dólar sube / baja 5 %**: actualiza la cotización.\n'
+        '• **Pasan 7 días**: vence lo pendiente y acredita rendimiento en tus vaults.',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: [('demo_simulator', true, '4 eventos disponibles')],
+        actions: [plansAction, approveAction],
+        suggestions: [
+          '¿Cuánto tengo en dólares?',
+          '¿Qué plan me conviene este mes?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, [
+      'saldo',
+      'cuanto tengo',
+      'dolar',
+      'cripto',
+      'moneda',
+      'btc',
+      'eth',
+      'usdt',
+      'usdc',
+      'peso',
+    ])) {
+      if (_hasAny(effective, [
+        'baja',
+        'sube',
+        'cotiz',
+        'mep',
+        'venis con el dolar',
+      ])) {
+        return AgentReply(
+          'Hoy la cotización de referencia es **1 US\$ = ${dots(_rate)} pesos**.\n\n'
+          '• Si tenés **${money(_acc.dolares)}** líquidos y **${money(_acc.rendimiento)}** en vaults, tu posición dolarizada ya te protege ante subas.\n'
+          '• Con tus **$arsTotal** en ARPt/pesos cubrís gastos del mes y dejás intacto tu colchón de **${ars(_plan?.rule.cushion ?? 200000)}**.',
+          agentUsed: false, // respuesta local (sin IA)
+          mode: 'demo',
+          tools: [
+            ('exchange_rate', true, 'Cotización ${dots(_rate)}'),
+            ('belo_get_balances', true, 'Saldos en ARS y USD'),
+          ],
+          actions: [
+            const AgentAction(
+              label: 'Probar comprar si baja de 1.250',
+              kind: 'open_result',
+              payload: {
+                'rule': {
+                  'kind': 'buy_on_rate',
+                  'value': 1250,
+                  'limit': 500,
+                  'cushion': 200000,
+                  'goal': 0,
+                },
+              },
+            ),
+            plansAction,
+          ],
+          suggestions: const [
+            '¿Cuánto tengo en dólares?',
+            '¿Qué tengo en vaults?',
+          ],
+        );
+      }
+
+      return AgentReply(
+        'En tu cuenta simulada de belo tenés **${money(_acc.total)}** en total (cotización **${dots(_rate)}**):\n'
+        '• **Pesos (ARGt)**: $arsTotal (${money(_acc.pesos)})\n'
+        '• **Dólares (${money(_acc.dolares)})**: US\$$usdt en USDT, US\$$usdc en USDC y US\$$dai en DAI\n'
+        '• **Vaults con rendimiento**: **${money(_acc.rendimiento)}**',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: [
+          ('belo_get_balances', true, '6 monedas simuladas'),
+          ('exchange_rate', true, '1 US\$ = ${dots(_rate)}'),
+        ],
+        actions: [planAction, goalAction],
+        suggestions: const [
+          '¿Qué tengo en vaults?',
+          '¿Qué hice los últimos meses?',
+          '¿Qué plan me conviene?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, ['vault', 'rend', 'interes', 'apy', 'tasa'])) {
+      return AgentReply(
+        'Tenés **${money(_acc.rendimiento)}** en bóvedas simuladas de belo:\n'
+        '• **Fondo de emergencia**: US\$275 en USDT, rinde 10 % anual\n'
+        '• **Viaje a Bariloche**: \$115.200 en pesos, rinde 34,5 % anual\n'
+        '• **Reserva impositiva**: US\$50 en USDC, rinde 8 % anual',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: const [('belo_get_yields', true, 'Vaults y tasas consultados')],
+        actions: [
+          const AgentAction(
+            label: 'Probar poner a rendir a los 7 días',
+            kind: 'open_result',
+            payload: {
+              'rule': {
+                'kind': 'yield_idle',
+                'value': 7,
+                'limit': 500,
+                'cushion': 200000,
+                'goal': 0,
+              },
+            },
+          ),
+          const AgentAction(
+            label: 'Ver historial',
+            kind: 'navigate',
+            payload: {'path': '/historial'},
+          ),
+        ],
+        suggestions: const [
+          '¿Cuál es mi saldo total?',
+          '¿Qué plan me conviene?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, [
+      'hice',
+      'meses',
+      'historial',
+      'movim',
+      'gast',
+      'tarjeta',
+      'qr',
+    ])) {
+      final recent = _history.reversed.take(3).toList();
+      final lines = [
+        for (final h in recent)
+          '• **${h.day}**: ${h.title}${h.amount > 0 ? ' (${money(h.amount)})' : ''}',
+      ].join('\n');
+      return AgentReply(
+        'En tus últimos 6 meses combinaste cobros de **US\$1.200**, compras periódicas a USDT/USDC, gastos en pesos con tarjeta/QR belo y rendimientos en vaults.\n\n'
+        'Lo más reciente:\n$lines',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: [
+          ('belo_movements', true, '${_history.length} movimientos de 6 meses'),
+        ],
+        actions: [
+          const AgentAction(
+            label: 'Ver historial',
+            kind: 'navigate',
+            payload: {'path': '/historial'},
+          ),
+          if (_proposals.isNotEmpty) approveAction,
+        ],
+        suggestions: const [
+          'Analizá mis saldos y rendimientos',
+          '¿Qué plan me conviene este mes?',
+        ],
+      );
+    }
+
+    if (_hasAny(effective, [
+      'plan',
+      'conviene',
+      'cobro',
+      'objetivo',
+      'meta',
+      'recom',
+    ])) {
+      return AgentReply(
+        'Con tu perfil simulado (**US\$1.200/mes** de ingreso y **US\$840/mes** de gasto, te sobran unos **US\$360/mes**):\n'
+        '• **Guardar el 30 % de cada cobro** (tu plan actual) dio **+US\$184 extra en 6 meses** frente a dejarlo en pesos.\n'
+        '• Si tenés una meta puntual (un viaje o fondo de emergencia), podés armar una rama con tope y compararlas sin riesgo.',
+        agentUsed: false, // respuesta local (sin IA)
+        mode: 'demo',
+        tools: const [
+          ('ramas_profile', true, 'Últimos 6 meses analizados'),
+          ('ramas_simulate', true, 'Comparativa calculada'),
+        ],
+        actions: [planAction, goalAction, plansAction],
+        suggestions: const ['¿Qué son las ramas?', '¿Cuál es mi saldo?'],
+      );
+    }
+
+    final screenHint = screenContext == null || screenContext.isEmpty
+        ? ''
+        : ' (estás en **$screenContext**)';
+    return AgentReply(
+      'Estoy conectado a tu **cuenta simulada de belo**$screenHint. Hoy tenés **${money(_acc.total)}** en total'
+      '${_plan == null ? ' y todavía sin plan activo.' : ' con tu plan "${_plan!.rule.title}".'}\n\n'
+      'Podés preguntarme por tus saldos en cripto/pesos, rendimientos en vaults, movimientos de los últimos 6 meses o cómo usar Ramas.',
+      agentUsed: false, // respuesta local (sin IA)
+      mode: 'demo',
+      tools: const [('belo_demo_snapshot', true, 'Cuenta simulada lista')],
+      actions: [planAction, goalAction, plansAction],
+      suggestions: const [
+        '¿Cuánto tengo en dólares?',
+        '¿Qué tengo en vaults?',
+        '¿Cómo funciona Ramas?',
+        '¿Qué plan me conviene este mes?',
+      ],
+    );
+  }
+
+  static String _norm(String s) => s
+      .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ñ', 'n');
+
+  static bool _hasAny(String s, List<String> terms) =>
+      terms.any((t) => s.contains(t));
 }

@@ -1,0 +1,1491 @@
+{
+  "generatedAt": "2026-11-28T23:55:00Z",
+  "summary": {
+    "belotag": "@sofi.belo",
+    "rate": 1280.0,
+    "pesos_ars": 1008640.0,
+    "pesos_usd": 788.0,
+    "dolares_usd": 871.0,
+    "rend_usd": 415.0,
+    "vaults_total_usd": 440.06,
+    "income_usd": 12638.91,
+    "spend_usd": 5030.09,
+    "currencies_count": 6,
+    "transactions_count": 128,
+    "top_movements": [
+      {
+        "id": "tx-belo-001",
+        "type": "withdrawal",
+        "status": "pending",
+        "amount": "42850.00",
+        "currency": "ARGt",
+        "description": "Pago con tarjeta Belo en Farmacity Palermo",
+        "createdAt": "2026-11-28T20:19:00Z"
+      },
+      {
+        "id": "tx-belo-002",
+        "type": "transfer",
+        "status": "pending",
+        "amount": "120000.00",
+        "currency": "ARGt",
+        "description": "Transferencia CVU saliente a alias juan.mp.ars",
+        "createdAt": "2026-11-28T08:19:00Z"
+      },
+      {
+        "id": "tx-belo-r014",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "60700.00",
+        "currency": "ARGt",
+        "description": "Supermercado Coto con tarjeta Belo",
+        "createdAt": "2026-11-27T14:19:00Z"
+      },
+      {
+        "id": "tx-belo-003",
+        "type": "reward",
+        "status": "success",
+        "amount": "0.00001850",
+        "currency": "BTC",
+        "description": "Cashback Belo 2% por compra en Mercado Libre",
+        "createdAt": "2026-11-27T04:43:00Z"
+      },
+      {
+        "id": "tx-belo-004",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "194900.00",
+        "currency": "ARGt",
+        "description": "Compra en Mercado Libre con tarjeta Mastercard Belo",
+        "createdAt": "2026-11-27T02:19:00Z"
+      }
+    ]
+  },
+  "balances": {
+    "data": [
+      {
+        "currencyCode": "ARGt",
+        "name": "Argentine Peso Token",
+        "type": "fiat_token",
+        "decimals": 2,
+        "available": "1008640.00",
+        "yield": {
+          "rate": "34.50%",
+          "extraYield": "0.00%",
+          "totalYield": "34.50%"
+        },
+        "earned": {
+          "total": "142380.50",
+          "today": "957.12",
+          "yesterday": "954.80",
+          "week": "6691.40",
+          "month": "28450.00",
+          "year": "142380.50"
+        }
+      },
+      {
+        "currencyCode": "USDT",
+        "name": "Tether USD",
+        "type": "stablecoin",
+        "decimals": 6,
+        "available": "575.000000",
+        "yield": {
+          "rate": "3.32%",
+          "extraYield": "6.68%",
+          "totalYield": "10.00%"
+        },
+        "earned": {
+          "total": "41.850000",
+          "today": "0.238740",
+          "yesterday": "0.238100",
+          "week": "1.668200",
+          "month": "7.250000",
+          "year": "41.850000"
+        }
+      },
+      {
+        "currencyCode": "USDC",
+        "name": "USD Coin",
+        "type": "stablecoin",
+        "decimals": 6,
+        "available": "226.000000",
+        "yield": {
+          "rate": "3.15%",
+          "extraYield": "4.85%",
+          "totalYield": "8.00%"
+        },
+        "earned": {
+          "total": "19.420000",
+          "today": "0.113973",
+          "yesterday": "0.113650",
+          "week": "0.796800",
+          "month": "3.450000",
+          "year": "19.420000"
+        }
+      },
+      {
+        "currencyCode": "DAI",
+        "name": "Dai",
+        "type": "stablecoin",
+        "decimals": 6,
+        "available": "70.000000",
+        "yield": {
+          "rate": "3.00%",
+          "extraYield": "4.00%",
+          "totalYield": "7.00%"
+        },
+        "earned": {
+          "total": "6.120000",
+          "today": "0.035575",
+          "yesterday": "0.035490",
+          "week": "0.248900",
+          "month": "1.080000",
+          "year": "6.120000"
+        }
+      },
+      {
+        "currencyCode": "BTC",
+        "name": "Bitcoin",
+        "type": "crypto",
+        "decimals": 8,
+        "available": "0.00051500",
+        "yield": {
+          "rate": "0.50%",
+          "extraYield": "0.00%",
+          "totalYield": "0.50%"
+        },
+        "earned": {
+          "total": "0.00002100",
+          "today": "0.00000012",
+          "yesterday": "0.00000012",
+          "week": "0.00000082",
+          "month": "0.00000350",
+          "year": "0.00002100"
+        }
+      },
+      {
+        "currencyCode": "ETH",
+        "name": "Ethereum",
+        "type": "crypto",
+        "decimals": 8,
+        "available": "0.00610000",
+        "yield": {
+          "rate": "2.20%",
+          "extraYield": "0.00%",
+          "totalYield": "2.20%"
+        },
+        "earned": {
+          "total": "0.00158000",
+          "today": "0.00000874",
+          "yesterday": "0.00000872",
+          "week": "0.00006110",
+          "month": "0.00026500",
+          "year": "0.00158000"
+        }
+      }
+    ]
+  },
+  "transactions": {
+    "data": [
+      {
+        "id": "tx-belo-001",
+        "type": "withdrawal",
+        "status": "pending",
+        "amount": "42850.00",
+        "currency": "ARGt",
+        "description": "Pago con tarjeta Belo en Farmacity Palermo",
+        "metadata": {
+          "category": "farmacia",
+          "channel": "belo_card",
+          "merchant": "Farmacity",
+          "cashbackPct": "2.0"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "authCode": "BEL90412",
+          "statusDetail": "pendiente de liquidación"
+        },
+        "approval": {
+          "status": "pending",
+          "expiresAt": "2026-11-28T20:34:00Z"
+        },
+        "createdAt": "2026-11-28T20:19:00Z",
+        "updatedAt": "2026-11-28T20:19:00Z"
+      },
+      {
+        "id": "tx-belo-002",
+        "type": "transfer",
+        "status": "pending",
+        "amount": "120000.00",
+        "currency": "ARGt",
+        "description": "Transferencia CVU saliente a alias juan.mp.ars",
+        "metadata": {
+          "category": "transferencia",
+          "channel": "cvu",
+          "targetAlias": "juan.mp.ars"
+        },
+        "receipt": {
+          "cvuOrigin": "0000007900273451982011",
+          "cbuTarget": "0000003100084512903412",
+          "coelsaId": "COELSA-998120"
+        },
+        "approval": {
+          "status": "pending",
+          "expiresAt": "2026-11-28T08:34:00Z"
+        },
+        "createdAt": "2026-11-28T08:19:00Z",
+        "updatedAt": "2026-11-28T08:19:00Z"
+      },
+      {
+        "id": "tx-belo-r014",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "60700.00",
+        "currency": "ARGt",
+        "description": "Supermercado Coto con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Coto"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "COTO"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-27T14:19:00Z",
+        "updatedAt": "2026-11-27T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-003",
+        "type": "reward",
+        "status": "success",
+        "amount": "0.00001850",
+        "currency": "BTC",
+        "description": "Cashback Belo 2% por compra en Mercado Libre",
+        "metadata": {
+          "category": "cashback",
+          "channel": "belo_card",
+          "cashbackPct": "2.0",
+          "relatedTx": "tx-belo-004"
+        },
+        "receipt": {
+          "rewardType": "card_cashback",
+          "creditedCurrency": "BTC"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-27T04:43:00Z",
+        "updatedAt": "2026-11-27T04:43:02Z"
+      },
+      {
+        "id": "tx-belo-004",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "194900.00",
+        "currency": "ARGt",
+        "description": "Compra en Mercado Libre con tarjeta Mastercard Belo",
+        "metadata": {
+          "category": "compras",
+          "channel": "belo_card",
+          "merchant": "Mercado Libre"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "MERCADOLIBRE*AR",
+          "installments": 1
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-27T02:19:00Z",
+        "updatedAt": "2026-11-27T02:19:04Z"
+      },
+      {
+        "id": "tx-belo-r013",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "29800.00",
+        "currency": "ARGt",
+        "description": "Salida con amigos en Palermo",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "belo_card",
+          "merchant": "Bar Uptown"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "BAR UPTOWN"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-25T14:19:00Z",
+        "updatedAt": "2026-11-25T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-005",
+        "type": "swap",
+        "status": "success",
+        "amount": "250.000000",
+        "currency": "USDT",
+        "description": "Conversión ARGt a USDT para dolarizar excedente",
+        "metadata": {
+          "category": "swap",
+          "pairCode": "USDT/ARGt",
+          "rate": "1280.00",
+          "direction": "BUY",
+          "fromCurrency": "ARGt",
+          "fromAmount": "320000.00"
+        },
+        "receipt": {
+          "debits": [
+            {
+              "currency": "ARGt",
+              "amount": "321250.00"
+            }
+          ],
+          "credits": [
+            {
+              "currency": "USDT",
+              "amount": "250.000000"
+            }
+          ]
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-25T11:55:00Z",
+        "updatedAt": "2026-11-25T11:55:05Z"
+      },
+      {
+        "id": "tx-belo-r012",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "21600.00",
+        "currency": "ARGt",
+        "description": "Metrogas · factura de gas",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Metrogas"
+        },
+        "receipt": {
+          "reference": "RB-500012"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-24T14:19:00Z",
+        "updatedAt": "2026-11-24T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-006",
+        "type": "deposit",
+        "status": "success",
+        "amount": "1620.000000",
+        "currency": "USDT",
+        "description": "Cobro honorarios UX Product Design vía Deel",
+        "metadata": {
+          "category": "ingreso",
+          "channel": "crypto_transfer",
+          "network": "Arbitrum",
+          "sender": "Deel Payroll"
+        },
+        "receipt": {
+          "network": "Arbitrum One",
+          "txHash": "0x8a4f21e9b701c312d4a509f11288a1c3b7d9e004"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-23T19:07:00Z",
+        "updatedAt": "2026-11-23T19:07:18Z"
+      },
+      {
+        "id": "tx-belo-r011",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "14500.00",
+        "currency": "ARGt",
+        "description": "Netflix",
+        "metadata": {
+          "category": "suscripciones",
+          "channel": "belo_card",
+          "merchant": "Netflix"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "NETFLIX"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-22T14:19:00Z",
+        "updatedAt": "2026-11-22T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-007",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "86320.00",
+        "currency": "ARGt",
+        "description": "Pago QR en Supermercado Coto Colegiales",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "qr_interoperable",
+          "merchant": "Coto CICSA"
+        },
+        "receipt": {
+          "qrNetwork": "Transferencias 3.0",
+          "commerce": "COTO SUC 118"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-21T14:19:00Z",
+        "updatedAt": "2026-11-21T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r010",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "55300.00",
+        "currency": "ARGt",
+        "description": "Supermercado Día con QR Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "qr",
+          "merchant": "Día"
+        },
+        "receipt": {
+          "reference": "RB-500010"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-20T14:19:00Z",
+        "updatedAt": "2026-11-20T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r009",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "18700.00",
+        "currency": "ARGt",
+        "description": "Café y almuerzo en Le Pain Quotidien",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "qr",
+          "merchant": "Le Pain Quotidien"
+        },
+        "receipt": {
+          "reference": "RB-500009"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-19T14:19:00Z",
+        "updatedAt": "2026-11-19T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-008",
+        "type": "yield",
+        "status": "success",
+        "amount": "7.250000",
+        "currency": "USDT",
+        "description": "Acreditación mensual de rendimientos USDT (10.00% TNA)",
+        "metadata": {
+          "category": "rendimiento",
+          "apy": "10.00%",
+          "period": "mensual"
+        },
+        "receipt": {
+          "yieldSource": "belo_earn",
+          "currency": "USDT"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-18T23:55:00Z",
+        "updatedAt": "2026-11-18T23:55:01Z"
+      },
+      {
+        "id": "tx-belo-009",
+        "type": "yield",
+        "status": "success",
+        "amount": "28450.00",
+        "currency": "ARGt",
+        "description": "Acreditación mensual de rendimientos ARGt (34.50% TNA)",
+        "metadata": {
+          "category": "rendimiento",
+          "apy": "34.50%",
+          "period": "mensual"
+        },
+        "receipt": {
+          "yieldSource": "belo_earn",
+          "currency": "ARGt"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-18T21:31:00Z",
+        "updatedAt": "2026-11-18T21:31:01Z"
+      },
+      {
+        "id": "tx-belo-r008",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "12800.00",
+        "currency": "ARGt",
+        "description": "Carga SUBE",
+        "metadata": {
+          "category": "transporte",
+          "channel": "qr",
+          "merchant": "SUBE"
+        },
+        "receipt": {
+          "reference": "RB-500008"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-17T14:19:00Z",
+        "updatedAt": "2026-11-17T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r007",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "9900.00",
+        "currency": "ARGt",
+        "description": "Spotify Premium",
+        "metadata": {
+          "category": "suscripciones",
+          "channel": "belo_card",
+          "merchant": "Spotify"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "SPOTIFY"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-16T14:19:00Z",
+        "updatedAt": "2026-11-16T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-010",
+        "type": "transfer",
+        "status": "success",
+        "amount": "515000.00",
+        "currency": "ARGt",
+        "description": "Transferencia alquiler y expensas a alias inmobiliaria.ba",
+        "metadata": {
+          "category": "vivienda",
+          "channel": "cvu",
+          "targetAlias": "inmobiliaria.ba"
+        },
+        "receipt": {
+          "coelsaId": "COELSA-971204",
+          "reference": "Alquiler Noviembre"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-15T11:55:00Z",
+        "updatedAt": "2026-11-15T11:55:09Z"
+      },
+      {
+        "id": "tx-belo-r006",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "26900.00",
+        "currency": "ARGt",
+        "description": "Telecentro · internet hogar",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Telecentro"
+        },
+        "receipt": {
+          "reference": "RB-500006"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-14T14:19:00Z",
+        "updatedAt": "2026-11-14T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r005",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "61900.00",
+        "currency": "ARGt",
+        "description": "Supermercado Carrefour con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Carrefour"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "CARREFOUR"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-13T14:19:00Z",
+        "updatedAt": "2026-11-13T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-011",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "41800.00",
+        "currency": "ARGt",
+        "description": "Pago servicio Internet Personal Flow Fibertel",
+        "metadata": {
+          "category": "servicios",
+          "channel": "pago_servicios",
+          "merchant": "Personal Flow"
+        },
+        "receipt": {
+          "serviceCode": "FLOW-FIB-4410",
+          "invoice": "FC-0041-88921"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-12T23:55:00Z",
+        "updatedAt": "2026-11-12T23:55:06Z"
+      },
+      {
+        "id": "tx-belo-r004",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "23400.00",
+        "currency": "ARGt",
+        "description": "Cena en Don Julio con QR Belo",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "qr",
+          "merchant": "Don Julio"
+        },
+        "receipt": {
+          "reference": "RB-500004"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-12T14:19:00Z",
+        "updatedAt": "2026-11-12T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-012",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "20.000000",
+        "currency": "USDC",
+        "description": "Suscripción mensual ChatGPT Plus (OpenAI)",
+        "metadata": {
+          "category": "suscripciones",
+          "channel": "belo_card",
+          "merchant": "OpenAI"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "OPENAI *CHATGPT"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-10T19:07:00Z",
+        "updatedAt": "2026-11-10T19:07:04Z"
+      },
+      {
+        "id": "tx-belo-r003",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "12800.00",
+        "currency": "ARGt",
+        "description": "Carga SUBE",
+        "metadata": {
+          "category": "transporte",
+          "channel": "qr",
+          "merchant": "SUBE"
+        },
+        "receipt": {
+          "reference": "RB-500003"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-10T14:19:00Z",
+        "updatedAt": "2026-11-10T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r002",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "31200.00",
+        "currency": "ARGt",
+        "description": "Edesur · factura de luz",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Edesur"
+        },
+        "receipt": {
+          "reference": "RB-500002"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-09T14:19:00Z",
+        "updatedAt": "2026-11-09T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-013",
+        "type": "swap",
+        "status": "success",
+        "amount": "256000.00",
+        "currency": "ARGt",
+        "description": "Venta de 200 USDT a ARGt para gastos corrientes del mes",
+        "metadata": {
+          "category": "swap",
+          "pairCode": "USDT/ARGt",
+          "rate": "1280.00",
+          "direction": "SELL",
+          "fromCurrency": "USDT",
+          "fromAmount": "200.000000"
+        },
+        "receipt": {
+          "debits": [
+            {
+              "currency": "USDT",
+              "amount": "200.000000"
+            }
+          ],
+          "credits": [
+            {
+              "currency": "ARGt",
+              "amount": "256000.00"
+            }
+          ]
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-06T23:55:00Z",
+        "updatedAt": "2026-11-06T23:55:05Z"
+      },
+      {
+        "id": "tx-belo-r001",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "58400.00",
+        "currency": "ARGt",
+        "description": "Supermercado Coto con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Coto"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "COTO"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-06T14:19:00Z",
+        "updatedAt": "2026-11-06T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-014",
+        "type": "deposit",
+        "status": "success",
+        "amount": "1550.000000",
+        "currency": "USDC",
+        "description": "Cobro sueldo contractor LATAM vía Gusto",
+        "metadata": {
+          "category": "ingreso",
+          "channel": "crypto_transfer",
+          "network": "Base",
+          "sender": "Gusto Global"
+        },
+        "receipt": {
+          "network": "Base",
+          "txHash": "0x2b9c74d1e5a108f2390b12a7c84d5e910f3c2201"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-11-03T14:19:00Z",
+        "updatedAt": "2026-11-03T14:19:14Z"
+      },
+      {
+        "id": "tx-belo-015",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "34200.00",
+        "currency": "ARGt",
+        "description": "Pago factura de luz Edenor",
+        "metadata": {
+          "category": "servicios",
+          "channel": "pago_servicios",
+          "merchant": "Edenor"
+        },
+        "receipt": {
+          "serviceCode": "EDENOR-882190",
+          "invoice": "ED-2026-10-991"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-30T23:55:00Z",
+        "updatedAt": "2026-10-30T23:55:05Z"
+      },
+      {
+        "id": "tx-belo-r028",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "59183.00",
+        "currency": "ARGt",
+        "description": "Supermercado Coto con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Coto"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "COTO"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-28T14:19:00Z",
+        "updatedAt": "2026-10-28T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r027",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "29055.00",
+        "currency": "ARGt",
+        "description": "Salida con amigos en Palermo",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "belo_card",
+          "merchant": "Bar Uptown"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "BAR UPTOWN"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-26T14:19:00Z",
+        "updatedAt": "2026-10-26T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-016",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "118450.00",
+        "currency": "ARGt",
+        "description": "Compra semanal en Supermercado Jumbo Palermo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Jumbo"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "JUMBO PALERMO"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-26T11:55:00Z",
+        "updatedAt": "2026-10-26T11:55:03Z"
+      },
+      {
+        "id": "tx-belo-r026",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "21060.00",
+        "currency": "ARGt",
+        "description": "Metrogas · factura de gas",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Metrogas"
+        },
+        "receipt": {
+          "reference": "RB-500026"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-25T14:19:00Z",
+        "updatedAt": "2026-10-25T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r025",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "14138.00",
+        "currency": "ARGt",
+        "description": "Netflix",
+        "metadata": {
+          "category": "suscripciones",
+          "channel": "belo_card",
+          "merchant": "Netflix"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "NETFLIX"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-23T14:19:00Z",
+        "updatedAt": "2026-10-23T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-017",
+        "type": "deposit",
+        "status": "success",
+        "amount": "420000.00",
+        "currency": "ARGt",
+        "description": "Transferencia CVU entrante por consultoría diseño local",
+        "metadata": {
+          "category": "ingreso",
+          "channel": "cvu",
+          "senderAlias": "estudio.norte.ars"
+        },
+        "receipt": {
+          "cvuTarget": "0000007900273451982011",
+          "coelsaId": "COELSA-944018"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-21T23:55:00Z",
+        "updatedAt": "2026-10-21T23:55:07Z"
+      },
+      {
+        "id": "tx-belo-r024",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "53918.00",
+        "currency": "ARGt",
+        "description": "Supermercado Día con QR Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "qr",
+          "merchant": "Día"
+        },
+        "receipt": {
+          "reference": "RB-500024"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-21T14:19:00Z",
+        "updatedAt": "2026-10-21T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r023",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "18233.00",
+        "currency": "ARGt",
+        "description": "Café y almuerzo en Le Pain Quotidien",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "qr",
+          "merchant": "Le Pain Quotidien"
+        },
+        "receipt": {
+          "reference": "RB-500023"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-20T14:19:00Z",
+        "updatedAt": "2026-10-20T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-018",
+        "type": "swap",
+        "status": "success",
+        "amount": "300.000000",
+        "currency": "USDC",
+        "description": "Conversión ARGt a USDC para reserva impositiva",
+        "metadata": {
+          "category": "swap",
+          "pairCode": "USDC/ARGt",
+          "rate": "1272.00",
+          "direction": "BUY",
+          "fromCurrency": "ARGt",
+          "fromAmount": "381600.00"
+        },
+        "receipt": {
+          "debits": [
+            {
+              "currency": "ARGt",
+              "amount": "381600.00"
+            }
+          ],
+          "credits": [
+            {
+              "currency": "USDC",
+              "amount": "300.000000"
+            }
+          ]
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-18T19:07:00Z",
+        "updatedAt": "2026-10-18T19:07:05Z"
+      },
+      {
+        "id": "tx-belo-r022",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "12480.00",
+        "currency": "ARGt",
+        "description": "Carga SUBE",
+        "metadata": {
+          "category": "transporte",
+          "channel": "qr",
+          "merchant": "SUBE"
+        },
+        "receipt": {
+          "reference": "RB-500022"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-18T14:19:00Z",
+        "updatedAt": "2026-10-18T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r021",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "9653.00",
+        "currency": "ARGt",
+        "description": "Spotify Premium",
+        "metadata": {
+          "category": "suscripciones",
+          "channel": "belo_card",
+          "merchant": "Spotify"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "SPOTIFY"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-17T14:19:00Z",
+        "updatedAt": "2026-10-17T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r020",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "26228.00",
+        "currency": "ARGt",
+        "description": "Telecentro · internet hogar",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Telecentro"
+        },
+        "receipt": {
+          "reference": "RB-500020"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-15T14:19:00Z",
+        "updatedAt": "2026-10-15T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r019",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "60353.00",
+        "currency": "ARGt",
+        "description": "Supermercado Carrefour con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Carrefour"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "CARREFOUR"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-14T14:19:00Z",
+        "updatedAt": "2026-10-14T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-019",
+        "type": "pix_payout",
+        "status": "success",
+        "amount": "142.000000",
+        "currency": "USDT",
+        "description": "Pago PIX en Pousada Praia Mole, Florianópolis",
+        "metadata": {
+          "category": "viajes",
+          "channel": "pix",
+          "country": "BR",
+          "brlAmount": "825.40"
+        },
+        "receipt": {
+          "pixKey": "financeiro@praiamole.com.br",
+          "e2eId": "E18236120202610141530s8821"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-14T09:31:00Z",
+        "updatedAt": "2026-10-14T09:31:11Z"
+      },
+      {
+        "id": "tx-belo-r018",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "22815.00",
+        "currency": "ARGt",
+        "description": "Cena en Don Julio con QR Belo",
+        "metadata": {
+          "category": "gastronomia",
+          "channel": "qr",
+          "merchant": "Don Julio"
+        },
+        "receipt": {
+          "reference": "RB-500018"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-13T14:19:00Z",
+        "updatedAt": "2026-10-13T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-020",
+        "type": "pix_payout",
+        "status": "success",
+        "amount": "68.500000",
+        "currency": "USDT",
+        "description": "Pago PIX café y almuerzo en Mercado Público Florianópolis",
+        "metadata": {
+          "category": "viajes",
+          "channel": "pix",
+          "country": "BR",
+          "brlAmount": "398.10"
+        },
+        "receipt": {
+          "pixKey": "04.882.190/0001-32",
+          "e2eId": "E18236120202610121310a1190"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-12T21:31:00Z",
+        "updatedAt": "2026-10-12T21:31:09Z"
+      },
+      {
+        "id": "tx-belo-r017",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "12480.00",
+        "currency": "ARGt",
+        "description": "Carga SUBE",
+        "metadata": {
+          "category": "transporte",
+          "channel": "qr",
+          "merchant": "SUBE"
+        },
+        "receipt": {
+          "reference": "RB-500017"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-11T14:19:00Z",
+        "updatedAt": "2026-10-11T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-r016",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "30420.00",
+        "currency": "ARGt",
+        "description": "Edesur · factura de luz",
+        "metadata": {
+          "category": "servicios",
+          "channel": "debito",
+          "merchant": "Edesur"
+        },
+        "receipt": {
+          "reference": "RB-500016"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-10T14:19:00Z",
+        "updatedAt": "2026-10-10T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-021",
+        "type": "deposit",
+        "status": "success",
+        "amount": "1580.000000",
+        "currency": "USDT",
+        "description": "Cobro honorarios UX Product Design vía Deel",
+        "metadata": {
+          "category": "ingreso",
+          "channel": "crypto_transfer",
+          "network": "Arbitrum",
+          "sender": "Deel Payroll"
+        },
+        "receipt": {
+          "network": "Arbitrum One",
+          "txHash": "0x7c10e8a4b211f098a3c456d1092e4b7a8c112203"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-07T23:55:00Z",
+        "updatedAt": "2026-10-07T23:55:16Z"
+      },
+      {
+        "id": "tx-belo-r015",
+        "type": "withdrawal",
+        "status": "success",
+        "amount": "56940.00",
+        "currency": "ARGt",
+        "description": "Supermercado Coto con tarjeta Belo",
+        "metadata": {
+          "category": "supermercado",
+          "channel": "belo_card",
+          "merchant": "Coto"
+        },
+        "receipt": {
+          "cardLast4": "4821",
+          "commerce": "COTO"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-07T14:19:00Z",
+        "updatedAt": "2026-10-07T14:19:03Z"
+      },
+      {
+        "id": "tx-belo-022",
+        "type": "transfer",
+        "status": "success",
+        "amount": "490000.00",
+        "currency": "ARGt",
+        "description": "Transferencia alquiler y expensas a alias inmobiliaria.ba",
+        "metadata": {
+          "category": "vivienda",
+          "channel": "cvu",
+          "targetAlias": "inmobiliaria.ba"
+        },
+        "receipt": {
+          "coelsaId": "COELSA-918822",
+          "reference": "Alquiler Octubre"
+        },
+        "approval": {
+          "status": "approved",
+          "expiresAt": null
+        },
+        "createdAt": "2026-10-04T16:43:00Z",
+        "updatedAt": "2026-10-04T16:43:08Z"
+      }
+    ],
+    "pagination": {
+      "limit": 50,
+      "offset": 0,
+      "total": 128,
+      "hasMore": true
+    }
+  },
+  "vaults": {
+    "data": [
+      {
+        "id": "vault-emergencia",
+        "currencyCode": "USDT",
+        "balance": "275.000000",
+        "isYieldActive": true,
+        "rate": "10.00%",
+        "earned": {
+          "total": "58.400000",
+          "today": "0.342466",
+          "yesterday": "0.341800",
+          "week": "2.396000",
+          "month": "10.270000",
+          "year": "58.400000"
+        },
+        "details": {
+          "name": "Fondo de emergencia",
+          "icon": null,
+          "cover": null,
+          "description": "Colchón de liquidez en dólares para imprevistos (3 meses)",
+          "goalAmount": "2520.000000"
+        }
+      },
+      {
+        "id": "vault-bariloche",
+        "currencyCode": "ARGt",
+        "balance": "115200.00",
+        "isYieldActive": true,
+        "rate": "34.50%",
+        "earned": {
+          "total": "64120.00",
+          "today": "458.42",
+          "yesterday": "457.10",
+          "week": "3204.50",
+          "month": "13750.00",
+          "year": "64120.00"
+        },
+        "details": {
+          "name": "Viaje a Bariloche",
+          "icon": null,
+          "cover": null,
+          "description": "Aéreos, pases Cerro Catedral y cabaña temporada",
+          "goalAmount": "640000.00"
+        }
+      },
+      {
+        "id": "vault-impuestos",
+        "currencyCode": "USDC",
+        "balance": "50.000000",
+        "isYieldActive": true,
+        "rate": "8.00%",
+        "earned": {
+          "total": "23.150000",
+          "today": "0.140274",
+          "yesterday": "0.140000",
+          "week": "0.981500",
+          "month": "4.210000",
+          "year": "23.150000"
+        },
+        "details": {
+          "name": "Reserva impositiva",
+          "icon": null,
+          "cover": null,
+          "description": "Monotributo, IIBB y honorarios contables trimestrales",
+          "goalAmount": "300.000000"
+        }
+      },
+      {
+        "id": "vault-largo-plazo",
+        "currencyCode": "BTC",
+        "balance": "0.00026000",
+        "isYieldActive": true,
+        "rate": "0.50%",
+        "earned": {
+          "total": "0.00001050",
+          "today": "0.00000006",
+          "yesterday": "0.00000006",
+          "week": "0.00000041",
+          "month": "0.00000175",
+          "year": "0.00001050"
+        },
+        "details": {
+          "name": "Ahorro largo plazo",
+          "icon": null,
+          "cover": null,
+          "description": "Acumulación DCA mensual en Bitcoin sin tocar",
+          "goalAmount": "0.00150000"
+        }
+      }
+    ]
+  },
+  "preview_swap": {
+    "id": "quote-sim-usdt-argt-1795910100",
+    "status": "quoted",
+    "pairCode": "USDT/ARGt",
+    "type": "BUY",
+    "price": "1280.00",
+    "baseCurrency": "USDT",
+    "quoteCurrency": "ARGt",
+    "baseAmount": "100.000000",
+    "quoteAmount": "128000.00",
+    "fee": "0.00",
+    "expiresAt": "2026-11-29T00:00:00Z",
+    "debits": [
+      {
+        "currency": "ARGt",
+        "amount": "128000.00"
+      }
+    ]
+  }
+}

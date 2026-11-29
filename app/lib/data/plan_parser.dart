@@ -1,5 +1,13 @@
 import 'models.dart';
 
+/// Los 4 ejemplos que entiende el intérprete de respaldo.
+const planExamples = [
+  'Guardar el 30 % de lo que cobro en dólares',
+  'Poner a rendir lo que no use en 7 días',
+  'Pasar a pesos si el dólar baja de 1.250',
+  r'Guardar US$50 cada vez que me paguen',
+];
+
 /// Intérprete de respaldo (§3.1 fallback_parser): entiende los tipos de plan de la demo
 /// sin IA. Devuelve null si no entiende; la pantalla "Así lo entendimos" lo explica.
 PlanRule? parsePlan(String text) {
@@ -9,7 +17,16 @@ PlanRule? parsePlan(String text) {
     return m == null ? null : num.tryParse(m.group(1)!.replaceAll('.', ''));
   }
 
-  final pct = find(r'(\d{1,3})\s*%');
+  // "30 %", "30 por ciento" o fracciones habladas ("la mitad", "un cuarto"…).
+  final pct =
+      find(r'(\d{1,3})\s*(?:%|por\s*ciento|porciento)') ??
+      (RegExp(r'\b(?:la\s+)?mitad\b').hasMatch(t)
+          ? 50
+          : RegExp(r'\bun\s+cuarto\b').hasMatch(t)
+          ? 25
+          : RegExp(r'\bun\s+tercio\b').hasMatch(t)
+          ? 35
+          : null);
   final days = find(r'(\d{1,3})\s*d[ií]as?');
   final usd = find(r'\$\s*(\d[\d.]*)');
   final bigNumber = find(r'(?<![\$\d.])(\d{1,3}(?:\.\d{3})+|\d{4,})');

@@ -240,7 +240,8 @@ class HistoryResponse(BaseModel):
 
 
 class InterpretRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=280)
+    text: str = Field(..., min_length=1, max_length=400)
+    context: str | None = Field(default=None, max_length=400)
 
 
 class InterpretResponse(BaseModel):
@@ -249,6 +250,29 @@ class InterpretResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     reason: str | None = None
     ask: str | None = None
+    suggestions: list[str] = Field(default_factory=list)
+
+
+class GoalInterpretRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=280)
+
+
+class GoalOptionSchema(BaseModel):
+    name: str
+    detail: str
+    rule: PlanRule
+
+
+class GoalInterpretResponse(BaseModel):
+    understood: bool = True
+    goal_label: str
+    amount_usd: int
+    months: int
+    summary: str | None = None
+    warning: str | None = None
+    ask: str | None = None
+    options: list[GoalOptionSchema] = Field(default_factory=list)
+    used_ai: bool = False
 
 
 class SimulateRequest(BaseModel):
@@ -376,14 +400,30 @@ class BeloOAuthStartResponse(BaseModel):
     state: str
 
 
+class ChatMessage(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+class AgentAction(BaseModel):
+    label: str
+    kind: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentAskRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=500)
+    question: str = Field(..., min_length=1, max_length=1000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+    screen_context: str | None = Field(default=None, max_length=120)
 
 
 class AgentAskResponse(BaseModel):
     reply: str
     agent_used: bool = False
+    mode: str = "demo"
     tools_used: list[AgentToolTrace] = Field(default_factory=list)
+    actions: list[AgentAction] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
 
 
 class AgentAnalyzeResponse(BaseModel):

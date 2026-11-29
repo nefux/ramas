@@ -23,7 +23,7 @@ from .engine import (
     new_history_id,
     utc_now,
 )
-from .interpreter import interpret_plan
+from .interpreter import interpret_goal, interpret_plan
 from .money import ars, dots, money
 from .schemas import (
     AccountResponse,
@@ -31,6 +31,7 @@ from .schemas import (
     ActivatePlanRequest,
     ActivePlan,
     ActivePlanResponse,
+    AgentAction,
     AgentAnalyzeResponse,
     AgentAskRequest,
     AgentAskResponse,
@@ -44,6 +45,8 @@ from .schemas import (
     BeloStatusResponse,
     BeloSyncResponse,
     CronTickResponse,
+    GoalInterpretRequest,
+    GoalInterpretResponse,
     HealthResponse,
     HistoryIcon,
     HistoryKV,
@@ -234,7 +237,7 @@ def create_app() -> FastAPI:
         )
 
     # ------------------------------------------------------------------
-    # 3.4 Interpretar texto libre (DeepSeek + fallback)
+    # 3.4 Interpretar texto libre y objetivos (DeepSeek + fallback)
     # ------------------------------------------------------------------
     @app.post("/api/plans/interpret", response_model=InterpretResponse, tags=["plans"])
     @app.post("/api/plans/translate", response_model=InterpretResponse, tags=["plans"], include_in_schema=False)
@@ -243,7 +246,23 @@ def create_app() -> FastAPI:
         _: UserId,
         cfg: SettingsDep,
     ) -> InterpretResponse:
-        return await interpret_plan(body.text, cfg)
+        return await interpret_plan(body.text, cfg, context=body.context)
+
+    @app.post("/api/goals/interpret", response_model=GoalInterpretResponse, tags=["plans"])
+    async def interpret_goal_endpoint(
+        body: GoalInterpretRequest,
+        user_id: UserId,
+        store: StoreDep,
+        cfg: SettingsDep,
+    ) -> GoalInterpretResponse:
+        acc = await store.ensure_seeded(user_id)
+        profile = {
+            "income": float(acc["income"]),
+            "income_every": str(acc["income_every"]),
+            "spend": float(acc["spend"]),
+            "rate": float(acc["rate"]),
+        }
+        return await interpret_goal(body.text, profile=profile, settings=cfg)
 
     # ------------------------------------------------------------------
     # 3.5 Simular y activar plan
@@ -1043,11 +1062,20 @@ def create_app() -> FastAPI:
         user_id: UserId,
         belo: BeloDep,
     ) -> AgentAskResponse:
-        res = await belo.ask_agent(user_id, body.question)
+        history = [m.model_dump() for m in body.history]
+        res = await belo.ask_agent(
+            user_id,
+            body.question,
+            history=history,
+            screen_context=body.screen_context,
+        )
         return AgentAskResponse(
             reply=res["reply"],
             agent_used=res["agent_used"],
+            mode=res.get("mode", "demo"),
             tools_used=[AgentToolTrace(**t) for t in res["tools_used"]],
+            actions=[AgentAction(**a) for a in res.get("actions", [])],
+            suggestions=list(res.get("suggestions", [])),
         )
 
     def _verify_cron_secret(request: Request, cfg: Settings) -> None:
