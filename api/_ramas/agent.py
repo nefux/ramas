@@ -1080,6 +1080,18 @@ class BeloAgent:
                 "te muestro 2 o 3 caminos y los comparás antes de activar. Si la meta no entra en lo que te sobra por mes, te aviso."
             )
 
+        if has("millonari", "rico", "arranc", "empez", "consej", "suger"):
+            total_usd = (
+                float(account_summary.get("pesos", 0))
+                + float(account_summary.get("dolares", 0))
+                + float(account_summary.get("rendimiento", 0))
+            )
+            return _reply(
+                f"Hoy tu patrimonio en {source} suma **{money(round(total_usd, 2))}** y tu plan es **{plan_txt}**. "
+                "La clave no es adivinar un golpe de suerte, sino la constancia: podés probar en el simulador **guardar un % de cada cobro** "
+                "o **armar una meta concreta** para ver cómo crece mes a mes sin arriesgar tu colchón."
+            )
+
         # Saldos: si lo preguntó, o si no entendí qué quería (con aviso).
         snapshot = (
             f"{money(account_summary['pesos'])} en pesos, {money(account_summary['dolares'])} en dólares "

@@ -27,64 +27,73 @@ Future<void> showAgentSheet(
   WidgetRef ref, {
   String? initialPrompt,
   String? screenContext,
-}) {
-  if (!context.windowSize.isCompact) {
-    return showDialog<void>(
+}) async {
+  final openNotifier = ref.read(agentSheetOpenProvider.notifier);
+  openNotifier.setOpen(true);
+  try {
+    if (!context.windowSize.isCompact) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) {
+          final maxH = (MediaQuery.sizeOf(c).height * .82).clamp(440.0, 760.0);
+          return Dialog(
+            backgroundColor: RamasColors.cream,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(RamasRadius.m),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 640, maxHeight: maxH),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+                child: _AgentChat(
+                  initialPrompt: initialPrompt,
+                  screenContext: screenContext,
+                  isDialog: true,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
       context: context,
+      backgroundColor: RamasColors.cream,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(RamasRadius.m)),
+      ),
       builder: (c) {
-        final maxH = (MediaQuery.sizeOf(c).height * .82).clamp(440.0, 760.0);
-        return Dialog(
-          backgroundColor: RamasColors.cream,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(RamasRadius.m),
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 640, maxHeight: maxH),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
-              child: _AgentChat(
-                initialPrompt: initialPrompt,
-                screenContext: screenContext,
-                isDialog: true,
+        final viewInsets = MediaQuery.viewInsetsOf(c).bottom;
+        final maxH = (MediaQuery.sizeOf(c).height - viewInsets - 64).clamp(
+          260.0,
+          680.0,
+        );
+        return Padding(
+          padding: EdgeInsets.only(bottom: viewInsets),
+          child: SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxH),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                child: _AgentChat(
+                  initialPrompt: initialPrompt,
+                  screenContext: screenContext,
+                  isDialog: false,
+                ),
               ),
             ),
           ),
         );
       },
     );
+  } finally {
+    try {
+      openNotifier.setOpen(false);
+    } catch (_) {}
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: RamasColors.cream,
-    showDragHandle: true,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(RamasRadius.m)),
-    ),
-    builder: (c) {
-      final viewInsets = MediaQuery.viewInsetsOf(c).bottom;
-      final maxH = (MediaQuery.sizeOf(c).height - viewInsets - 64).clamp(
-        260.0,
-        680.0,
-      );
-      return Padding(
-        padding: EdgeInsets.only(bottom: viewInsets),
-        child: SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxH),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-              child: _AgentChat(
-                initialPrompt: initialPrompt,
-                screenContext: screenContext,
-                isDialog: false,
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }
 
 class _AgentChat extends ConsumerStatefulWidget {

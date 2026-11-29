@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramas/core/router.dart';
+import 'package:ramas/data/app_error.dart';
 import 'package:ramas/data/models.dart';
 import 'package:ramas/data/repository.dart';
 import 'package:ramas/main.dart';
@@ -207,4 +208,39 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  test(
+    'asistente en cuenta demo cae al respaldo local si el backend da timeout',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(_TimeoutRepo()),
+          isDemoProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(agentMessagesProvider.notifier)
+          .send('¿Cuánto tengo en dólares?');
+      final chat = container.read(agentMessagesProvider);
+      expect(chat.loading, isFalse);
+      expect(chat.error, isNull);
+      expect(chat.messages.length, 2);
+      expect(chat.messages.last.role, 'assistant');
+      expect(chat.messages.last.content, contains('USDT'));
+    },
+  );
+}
+
+class _TimeoutRepo implements Repository {
+  @override
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  }) => Future.error(const AppError('Timeout', kind: AppErrorKind.timeout));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
