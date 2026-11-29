@@ -5,6 +5,7 @@ import '../../core/layout.dart';
 import '../../core/router.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../state/providers.dart';
 import 'agent_sheet.dart';
 
 /// Rutas donde la burbuja no aparece (bienvenida y cuentas: todavía no hay app).
@@ -40,14 +41,16 @@ class AgentBubble extends ConsumerWidget {
   const AgentBubble({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
-    listenable: router.routerDelegate,
-    builder: (context, _) {
-      final path = router.routerDelegate.currentConfiguration.uri.path;
-      final mq = MediaQuery.of(context);
-      if (_hiddenOn.contains(path) || mq.viewInsets.bottom > 0) {
-        return const SizedBox.shrink();
-      }
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sheetOpen = ref.watch(agentSheetOpenProvider);
+    return ListenableBuilder(
+      listenable: router.routerDelegate,
+      builder: (context, _) {
+        final path = router.routerDelegate.currentConfiguration.uri.path;
+        final mq = MediaQuery.of(context);
+        if (sheetOpen || _hiddenOn.contains(path) || mq.viewInsets.bottom > 0) {
+          return const SizedBox.shrink();
+        }
       final compact = WindowSize.of(mq.size.width).isCompact;
       final inTabs = _tabs.contains(path);
 
@@ -86,17 +89,18 @@ class AgentBubble extends ConsumerWidget {
         );
       }
 
-      // Pestañas: abajo a la derecha (sobre NavigationBar en teléfono).
-      return Positioned(
-        right: compact ? 14 : 32,
-        bottom: mq.padding.bottom + (compact ? 78.0 : 28.0),
-        child: _Bubble(
-          compact: compact,
-          onTap: openChat,
-        ),
-      );
-    },
-  );
+        // Pestañas: abajo a la derecha (sobre NavigationBar en teléfono).
+        return Positioned(
+          right: compact ? 14 : 32,
+          bottom: mq.padding.bottom + (compact ? 78.0 : 28.0),
+          child: _Bubble(
+            compact: compact,
+            onTap: openChat,
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _Bubble extends StatefulWidget {

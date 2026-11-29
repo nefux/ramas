@@ -80,8 +80,8 @@ class ApiRepository implements Repository {
     () => _dio.post<Object>(path, data: body ?? const {}, options: options),
   );
 
-  /// belo + IA pueden tardar (el backend corta a los 22 s): margen de 35 s.
-  static final _slow = Options(receiveTimeout: const Duration(seconds: 35));
+  /// belo + IA pueden tardar (el backend corta a los 15 s en chat): margen de 25 s.
+  static final _slow = Options(receiveTimeout: const Duration(seconds: 25));
 
   Future<Map<String, dynamic>> _send(
     Future<Response<Object>> Function() call,

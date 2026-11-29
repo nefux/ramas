@@ -250,7 +250,7 @@ void main() {
 
       await t.tap(find.text('Ajustar este camino'));
       await t.pumpAndSettle();
-      expect(find.text('Paso 2 de 3 · Tu objetivo'), findsOneWidget);
+      expect(find.text('PASO 2 DE 3 · TU OBJETIVO'), findsOneWidget);
       expect(find.text('Ajustá los números'), findsOneWidget);
       expect(find.text('Límite por movimiento'), findsOneWidget);
       expect(find.text('Nunca tocar (en pesos)'), findsOneWidget);

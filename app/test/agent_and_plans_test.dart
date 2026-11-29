@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramas/core/router.dart';
+import 'package:ramas/data/app_error.dart';
 import 'package:ramas/data/models.dart';
 import 'package:ramas/data/repository.dart';
 import 'package:ramas/main.dart';
 import 'package:ramas/state/providers.dart';
+import 'package:ramas/ui/components/brand.dart';
 import 'package:ramas/ui/components/desk.dart';
 
 class _RichNotUnderstoodRepo extends DemoRepository {
@@ -96,11 +98,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('3 pasos simples'), findsOneWidget);
 
-    // Nueva charla limpia la conversación.
-    await t.tap(find.text('Nueva charla'));
+    // Nueva charla limpia la conversación (en teléfono muestra etiqueta corta "Nueva").
+    await t.tap(find.byTooltip('Nueva charla'));
     await t.pumpAndSettle();
     expect(find.text('IDEAS PARA ARRANCAR'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('RichNote renderiza **negritas** e *itálicas* sin asteriscos', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: RichNote('Plan **activo** y *"Guardar el 20 %"*'),
+        ),
+      ),
+    );
+    final rich = t.widget<Text>(find.byType(Text));
+    final plain = rich.textSpan!.toPlainText();
+    expect(plain, 'Plan activo y "Guardar el 20 %"');
+    expect(plain.contains('*'), isFalse);
   });
 
   testWidgets(
@@ -190,4 +208,39 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  test(
+    'asistente en cuenta demo cae al respaldo local si el backend da timeout',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(_TimeoutRepo()),
+          isDemoProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(agentMessagesProvider.notifier)
+          .send('¿Cuánto tengo en dólares?');
+      final chat = container.read(agentMessagesProvider);
+      expect(chat.loading, isFalse);
+      expect(chat.error, isNull);
+      expect(chat.messages.length, 2);
+      expect(chat.messages.last.role, 'assistant');
+      expect(chat.messages.last.content, contains('USDT'));
+    },
+  );
+}
+
+class _TimeoutRepo implements Repository {
+  @override
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  }) => Future.error(const AppError('Timeout', kind: AppErrorKind.timeout));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

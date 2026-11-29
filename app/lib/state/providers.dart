@@ -136,6 +136,16 @@ class AgentChatState {
   );
 }
 
+final agentSheetOpenProvider = NotifierProvider<AgentSheetOpenNotifier, bool>(
+  AgentSheetOpenNotifier.new,
+);
+
+class AgentSheetOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setOpen(bool value) => state = value;
+}
+
 final agentMessagesProvider =
     NotifierProvider<AgentChatNotifier, AgentChatState>(AgentChatNotifier.new);
 
@@ -168,9 +178,29 @@ class AgentChatNotifier extends Notifier<AgentChatState> {
       screenContext: ctx,
     );
     try {
-      final reply = await ref
-          .read(repositoryProvider)
-          .askAgent(question, history: history, screenContext: ctx);
+      final repo = ref.read(repositoryProvider);
+      AgentReply reply;
+      try {
+        reply = await repo.askAgent(
+          question,
+          history: history,
+          screenContext: ctx,
+        );
+      } on Object catch (e) {
+        final appErr = AppError.from(e);
+        final canFallbackDemo =
+            repo is! DemoRepository &&
+            ref.read(isDemoProvider) &&
+            (appErr.isConnection ||
+                appErr.kind == AppErrorKind.server ||
+                appErr.kind == AppErrorKind.session);
+        if (!canFallbackDemo) rethrow;
+        reply = await DemoRepository().askAgent(
+          question,
+          history: history,
+          screenContext: ctx,
+        );
+      }
       state = state.copyWith(
         messages: [
           ...state.messages,
