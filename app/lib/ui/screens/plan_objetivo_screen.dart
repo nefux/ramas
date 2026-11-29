@@ -37,6 +37,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
   String _goal = _goals.first.$2;
   num _amount = 2500;
   int _months = 8;
+  int _selected = 0;
   bool _hasCustomGoal = false;
   bool _interpretingAi = false;
   GoalInterpretResult? _aiResult;
@@ -81,6 +82,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
         _goal = res.goalLabel;
         _amount = res.amountUsd.clamp(500, 10000);
         _months = res.months.clamp(3, 24);
+        _selected = 0;
       });
     } on Object catch (e) {
       if (!mounted) return;
@@ -105,6 +107,9 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
     final options = (ai != null && ai.options.isNotEmpty)
         ? [for (final o in ai.options) (o.name, o.detail, o.rule)]
         : localOptions;
+    final selectedIdx = options.isEmpty
+        ? 0
+        : _selected.clamp(0, options.length - 1);
     final warning = ai?.warning ?? localWarning;
 
     return RamasScaffold(
@@ -125,11 +130,24 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
       bottom: options.isEmpty
           ? null
           : RamasButton(
-              'Comparar estas opciones',
-              onPressed: () => context.push(
-                '/plan/resultado',
-                extra: (options[0].$3, [for (final o in options.skip(1)) o.$3]),
-              ),
+              'Ajustar este camino',
+              onPressed: () {
+                final chosen = options[selectedIdx];
+                final others = [
+                  for (final (i, o) in options.indexed)
+                    if (i != selectedIdx) o.$3,
+                ];
+                context.push(
+                  '/plan/rama',
+                  extra: (
+                    chosen.$3,
+                    chosen.$1,
+                    chosen.$2,
+                    others,
+                    'objetivo',
+                  ),
+                );
+              },
             ),
       body: profile.ui(
         (p) => ListView(
@@ -155,6 +173,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                       _custom.clear();
                       _hasCustomGoal = false;
                       _aiResult = null;
+                      _selected = 0;
                       _goal = g;
                       // Fondo de emergencia: unos 3 meses de gastos, redondeado.
                       if (g == 'Fondo de emergencia' && p.spend > 0) {
@@ -362,54 +381,19 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               ),
             const SizedBox(height: 16),
             Text('CAMINOS POSIBLES', style: monoLabel()),
+            const SizedBox(height: 4),
+            Text(
+              'Elegí uno para ajustar sus números. Después lo comparás con los demás.',
+              style: sans(13, color: RamasColors.inkSoft, height: 1.35),
+            ),
             const SizedBox(height: 8),
             for (final (i, (name, detail, _)) in options.indexed)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: RamasColors.border),
-                  borderRadius: BorderRadius.circular(RamasRadius.s),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    CircleAvatar(
-                      radius: 12,
-                      backgroundColor: RamasColors.violetSoft,
-                      child: Text(
-                        '${i + 1}',
-                        style: sans(
-                          12,
-                          w: FontWeight.w700,
-                          color: RamasColors.violet,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: sans(15, w: FontWeight.w700, ls: -.02),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            detail,
-                            style: sans(
-                              13.5,
-                              color: RamasColors.inkSoft,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              _OptionCard(
+                index: i,
+                name: name,
+                detail: detail,
+                selected: i == selectedIdx,
+                onTap: () => setState(() => _selected = i),
               ),
             const SizedBox(height: 6),
             Text(
@@ -470,5 +454,97 @@ class _Slider extends StatelessWidget {
         onChanged: onChanged,
       ),
     ],
+  );
+}
+
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({
+    required this.index,
+    required this.name,
+    required this.detail,
+    required this.selected,
+    required this.onTap,
+  });
+  final int index;
+  final String name, detail;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? RamasColors.violetSoft : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RamasRadius.s),
+          side: BorderSide(
+            color: selected ? RamasColors.violet : RamasColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                CircleAvatar(
+                  radius: 12,
+                  backgroundColor: selected
+                      ? RamasColors.violet
+                      : RamasColors.violetSoft,
+                  child: Text(
+                    '${index + 1}',
+                    style: sans(
+                      12,
+                      w: FontWeight.w700,
+                      color: selected
+                          ? RamasColors.cream
+                          : RamasColors.violet,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: sans(15, w: FontWeight.w700, ls: -.02),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        style: sans(
+                          13.5,
+                          color: RamasColors.inkSoft,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                    color: selected ? RamasColors.violet : RamasColors.border,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }

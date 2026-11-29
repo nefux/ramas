@@ -155,7 +155,7 @@ class RuleEditor extends StatelessWidget {
       RuleKind.buyMonthly => (
         'Cuánto comprar por mes',
         10.0,
-        500.0,
+        1000.0,
         10.0,
         money,
       ),
@@ -671,8 +671,8 @@ class _SuggestionTile extends StatelessWidget {
   );
 }
 
-/// `/plan/rama`: una rama nueva a partir de otra (un plan pasado, el activo o una
-/// plantilla). Se edita y al probarla se compara sola con la rama de origen.
+/// `/plan/rama`: una rama nueva a partir de otra (un plan pasado, el activo,
+/// un objetivo o una plantilla). Se edita y al probarla se compara si corresponde.
 class PlanRamaScreen extends StatefulWidget {
   const PlanRamaScreen(
     this.base, {
@@ -682,6 +682,7 @@ class PlanRamaScreen extends StatefulWidget {
     this.title = 'Ajustala a tu manera',
     this.subtitle,
     this.compareOnEdit = true,
+    this.compare = const [],
   });
   final PlanRule base;
 
@@ -694,6 +695,9 @@ class PlanRamaScreen extends StatefulWidget {
 
   /// Si al editar se compara con la base (no tiene sentido con un valor genérico).
   final bool compareOnEdit;
+
+  /// Otras ramas a comparar en `/plan/resultado` (p. ej., los demás caminos de un objetivo).
+  final List<PlanRule> compare;
   @override
   State<PlanRamaScreen> createState() => _RamaState();
 }
@@ -702,39 +706,45 @@ class _RamaState extends State<PlanRamaScreen> {
   late PlanRule _rule = widget.base;
 
   @override
-  Widget build(BuildContext context) => RamasScaffold(
-    back: true,
-    aside: const PlanStepsAside(1), // escritorio: en qué paso estás
-    header: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        Pill(widget.pill),
-        Text(widget.title, style: h3()),
-        Text(
-          widget.subtitle ?? 'Sale de: ${widget.from}',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
-        ),
-      ],
-    ),
-    bottom: RamasButton(
-      _rule == widget.base || !widget.compareOnEdit
-          ? 'Probar este plan'
-          : 'Probar y comparar con la original',
-      onPressed: () => context.push(
-        '/plan/resultado',
-        extra: (
-          _rule,
-          _rule == widget.base || !widget.compareOnEdit
+  Widget build(BuildContext context) {
+    final hasCompare = widget.compare.isNotEmpty;
+    final others = hasCompare
+        ? [
+            for (final o in widget.compare)
+              if (o != _rule) o,
+          ]
+        : (_rule == widget.base || !widget.compareOnEdit
               ? <PlanRule>[]
-              : [widget.base],
-        ),
+              : [widget.base]);
+    final cta = hasCompare
+        ? (others.isEmpty ? 'Probar este plan' : 'Probar y comparar opciones')
+        : (others.isEmpty
+              ? 'Probar este plan'
+              : 'Probar y comparar con la original');
+    return RamasScaffold(
+      back: true,
+      aside: const PlanStepsAside(1), // escritorio: en qué paso estás
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Pill(widget.pill),
+          Text(widget.title, style: h3()),
+          Text(
+            widget.subtitle ?? 'Sale de: ${widget.from}',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: sans(13.5, color: RamasColors.onViolet, height: 1.4),
+          ),
+        ],
       ),
-    ),
-    body: RuleEditor(_rule, onChanged: (r) => setState(() => _rule = r)),
-  );
+      bottom: RamasButton(
+        cta,
+        onPressed: () => context.push('/plan/resultado', extra: (_rule, others)),
+      ),
+      body: RuleEditor(_rule, onChanged: (r) => setState(() => _rule = r)),
+    );
+  }
 }
 
 /// "Con el dólar real": rango de la cotización (para umbrales) y lo que
