@@ -10,6 +10,7 @@ import 'core/layout.dart';
 import 'core/router.dart';
 import 'core/theme/theme.dart';
 import 'core/theme/tokens.dart';
+import 'ui/components/agent_bubble.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +52,8 @@ class RamasApp extends StatelessWidget {
     builder: (context, child) {
       final width = MediaQuery.sizeOf(context).width;
       final theme = Theme.of(context);
-      Widget app = child!;
+      // Burbuja del asistente IA arriba del Navigator, en toda la app.
+      Widget app = Stack(children: [child!, const AgentBubble()]);
       // Avisos de abajo: en pantallas anchas, una tarjeta angosta, no una franja.
       if (!WindowSize.of(width).isCompact) {
         app = Theme(

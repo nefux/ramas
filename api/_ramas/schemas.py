@@ -284,6 +284,19 @@ class ScenarioItem(BaseModel):
     delta: int
 
 
+class SimulationMonth(BaseModel):
+    """Qué pasó un mes: cotización, qué hizo el plan y cómo le fue."""
+
+    month: str
+    rate: int  # cotización promedio usada para operar (pesos por dólar)
+    rate_close: int  # cotización al cierre (para valuar)
+    rate_change_pct: float  # cambio del cierre vs el mes anterior
+    action: str | None = None  # qué hizo el plan (None = no movió plata)
+    usd_moved: int = 0
+    delta: int = 0  # cuánto sumó/restó ese mes frente a "lo que hiciste"
+    note: str = ""  # explicación en simple
+
+
 class SimulateResponse(BaseModel):
     simulation_hash: str
     months: list[str]
@@ -293,6 +306,13 @@ class SimulateResponse(BaseModel):
     baseline_label: str = "Lo que hiciste"
     data_source: str = "Cuenta de ejemplo · jun–nov"
     rate_source: str = "Dólar MEP · jun–nov"
+    # Detalle con cotizaciones reales (para la gráfica y la explicación).
+    rates: list[int] = Field(default_factory=list)
+    detail: list[SimulationMonth] = Field(default_factory=list)
+    summary: str = ""
+    insights: list[str] = Field(default_factory=list)
+    usd_moved: int = 0
+    active_months: int = 0
 
 
 class ActivatePlanRequest(BaseModel):

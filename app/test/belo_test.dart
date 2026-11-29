@@ -228,7 +228,7 @@ void main() {
     expect(find.text('BELO'), findsOneWidget);
     expect(find.text('SIMULAR'), findsNothing);
 
-    await t.tap(find.byTooltip('Preguntarle a mi agente'));
+    await t.tap(find.byKey(const ValueKey('agent-bubble')));
     await t.pumpAndSettle();
     await t.tap(find.text('¿Cuánto tengo en dólares?'));
     await t.pumpAndSettle();

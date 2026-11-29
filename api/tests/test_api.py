@@ -172,9 +172,16 @@ async def test_simulate_and_activate_flow() -> None:
         assert sim.status_code == 200
         sim_data = sim.json()
         assert sim_data["months"] == ["jun", "jul", "ago", "sep", "oct", "nov"]
-        assert sim_data["hecho"] == [1320, 1450, 1530, 1650, 1770, 1890]
-        assert sim_data["con_plan"] == [1362, 1510, 1578, 1759, 1914, 2074]
-        assert [s["delta"] for s in sim_data["scenarios"]] == [95, 22, -48]
+        # Simulación con la cotización real de cada mes (simulator.py).
+        assert sim_data["hecho"] == [1037, 1357, 1766, 1986, 2445, 2737]
+        assert sim_data["con_plan"] == [1041, 1383, 1758, 2084, 2463, 2812]
+        assert [s["delta"] for s in sim_data["scenarios"]] == [222, 0, -432]
+        assert sim_data["rates"] == [1180, 1240, 1190, 1310, 1240, 1280]
+        assert len(sim_data["detail"]) == 6
+        sep = sim_data["detail"][3]
+        assert sep["rate_change_pct"] > 9 and sep["usd_moved"] == 360 and sep["delta"] > 0
+        assert "subió 10 %" in sep["note"]
+        assert "US$75 más" in sim_data["summary"]
 
         act = await client.post(
             "/api/plans/activate",

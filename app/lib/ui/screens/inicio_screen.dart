@@ -11,7 +11,6 @@ import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/account_button.dart';
-import '../components/agent_sheet.dart';
 import '../components/brand.dart';
 import '../components/first_steps.dart';
 import '../components/desk.dart';
@@ -56,21 +55,6 @@ class InicioScreen extends ConsumerWidget {
                       children: [
                         const DemoButton(),
                         const _BeloActions(),
-                        IconButton(
-                          tooltip: 'Preguntarle a mi agente',
-                          color: RamasColors.cream,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 38,
-                            minHeight: 38,
-                          ),
-                          onPressed: () => showAgentSheet(
-                            context,
-                            ref,
-                            screenContext: 'Inicio',
-                          ),
-                          icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        ),
                         IconButton(
                           tooltip: 'Cómo funciona',
                           color: RamasColors.cream,

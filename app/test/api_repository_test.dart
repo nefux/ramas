@@ -419,7 +419,13 @@ void main() {
           200,
           {
             'understood': true,
-            'rule': {'kind': 'save_pct', 'value': 25, 'limit': 500, 'cushion': 200000, 'goal': 0},
+            'rule': {
+              'kind': 'save_pct',
+              'value': 25,
+              'limit': 500,
+              'cushion': 200000,
+              'goal': 0,
+            },
             'warnings': ['Asumimos que es sobre tus cobros mensuales.'],
           },
         );
@@ -445,47 +451,54 @@ void main() {
     expect(fallbackBad.suggestions, isNotEmpty);
   });
 
-  test('interpretGoal lee opciones de IA y hace fallback local sin servidor', () async {
-    final (repo, fake) = build({
-      'POST /api/goals/interpret': (_) => (
-        200,
-        {
-          'understood': true,
-          'goal_label': 'Viaje a Bariloche',
-          'amount_usd': 2000,
-          'months': 8,
-          'summary': 'Necesitás US\$250 por mes para llegar en 8 meses.',
-          'warning': null,
-          'ask': null,
-          'used_ai': true,
-          'options': [
-            {
-              'name': 'Ahorro mensual',
-              'detail': 'Guardás el 25 % de cada cobro.',
-              'rule': {'kind': 'save_goal', 'value': 25, 'goal': 2000},
-            },
-          ],
-        },
-      ),
-    });
+  test(
+    'interpretGoal lee opciones de IA y hace fallback local sin servidor',
+    () async {
+      final (repo, fake) = build({
+        'POST /api/goals/interpret': (_) => (
+          200,
+          {
+            'understood': true,
+            'goal_label': 'Viaje a Bariloche',
+            'amount_usd': 2000,
+            'months': 8,
+            'summary': 'Necesitás US\$250 por mes para llegar en 8 meses.',
+            'warning': null,
+            'ask': null,
+            'used_ai': true,
+            'options': [
+              {
+                'name': 'Ahorro mensual',
+                'detail': 'Guardás el 25 % de cada cobro.',
+                'rule': {'kind': 'save_goal', 'value': 25, 'goal': 2000},
+              },
+            ],
+          },
+        ),
+      });
 
-    final g = await repo.interpretGoal('Juntar 2000 dolares en 8 meses para Bariloche');
-    expect(g.understood, isTrue);
-    expect(g.goalLabel, 'Viaje a Bariloche');
-    expect(g.amountUsd, 2000);
-    expect(g.months, 8);
-    expect(g.usedAi, isTrue);
-    expect(g.options.single.rule.kind, RuleKind.saveGoal);
-    expect((fake.calls.single.data as Map)['text'], contains('Bariloche'));
+      final g = await repo.interpretGoal(
+        'Juntar 2000 dolares en 8 meses para Bariloche',
+      );
+      expect(g.understood, isTrue);
+      expect(g.goalLabel, 'Viaje a Bariloche');
+      expect(g.amountUsd, 2000);
+      expect(g.months, 8);
+      expect(g.usedAi, isTrue);
+      expect(g.options.single.rule.kind, RuleKind.saveGoal);
+      expect((fake.calls.single.data as Map)['text'], contains('Bariloche'));
 
-    final (offline, _) = build({});
-    final local = await offline.interpretGoal('Juntar US\$3.000 en 10 meses para viajar');
-    expect(local.understood, isTrue);
-    expect(local.amountUsd, 3000);
-    expect(local.months, 10);
-    expect(local.usedAi, isFalse);
-    expect(local.options.length, 3);
-  });
+      final (offline, _) = build({});
+      final local = await offline.interpretGoal(
+        'Juntar US\$3.000 en 10 meses para viajar',
+      );
+      expect(local.understood, isTrue);
+      expect(local.amountUsd, 3000);
+      expect(local.months, 10);
+      expect(local.usedAi, isFalse);
+      expect(local.options.length, 3);
+    },
+  );
 
   test('askAgent manda history y screen_context y parsea mode, actions y suggestions', () async {
     final (repo, fake) = build({

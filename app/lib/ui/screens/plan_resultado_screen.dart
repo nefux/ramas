@@ -212,18 +212,26 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
               primary: [
                 const TipCard(
                   Seen.tipResultado,
-                  '**Cómo leer esto:** la línea violeta es tu plata con este plan; '
-                  'la ocre, lo que hiciste de verdad. La diferencia es lo que habrías ganado o perdido.',
+                  '**Cómo leer esto:** la línea punteada es lo que hiciste de verdad. '
+                  'Si la línea violeta queda arriba, tu plan te habría dejado más plata; '
+                  'si queda abajo (coral), menos. Debajo ves el dólar de cada mes.',
                   icon: Icons.insights_rounded,
                 ),
-                const _Title('Comparación', 'Tu plata, mes a mes'),
+                if (r.summary.isNotEmpty) ...[
+                  _SummaryCard(r),
+                  const SizedBox(height: 20),
+                ],
+                const _Title('Qué habría pasado', 'Frente a lo que hiciste'),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 16,
                   runSpacing: 6,
                   children: [
-                    LegendDot(RamasColors.ochre, r.baselineLabel),
                     LegendDot(RamasColors.violet, shortName(rule)),
+                    LegendDot(
+                      RamasColors.ochre,
+                      '${r.baselineLabel} (línea 0)',
+                    ),
                     for (final (o, _, c) in others) LegendDot(c, shortName(o)),
                   ],
                 ),
@@ -241,16 +249,17 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                     label:
                         'Gráfica de líneas: con tu plan terminarías en ${money(r.conPlan.last)}; '
                         '${r.baselineLabel.toLowerCase()} terminó en ${money(r.hecho.last)}.',
-                    child: PlanLineChart(
+                    child: PlanImpactChart(
                       r,
                       others: [
                         for (final (o, or, c) in others)
-                          (shortName(o), or.conPlan, c),
+                          (shortName(o), or.diff, c),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                RateStrip(r),
+                const SizedBox(height: 16),
                 if (others.isNotEmpty) ...[
                   _BranchTable(
                     rows: [
@@ -269,23 +278,26 @@ class _ResultadoState extends ConsumerState<PlanResultadoScreen> {
                     kind: RamasButtonKind.soft,
                     onPressed: _addBranch,
                   ),
+                if (r.insights.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const _Title('Para tener en cuenta', 'Por qué pasó esto'),
+                  const SizedBox(height: 10),
+                  _Insights(r.insights),
+                ],
               ],
               secondary: [
                 const SizedBox(height: 24),
-                const _Title('Mes a mes', '¿Ganó tu plan?'),
-                const SizedBox(height: 4),
-                Text(
-                  'Violeta: ganó ese mes. Coral: perdió.',
-                  style: sans(13, color: RamasColors.inkSoft),
-                ),
+                const _Title('Mes a mes', 'Qué hizo tu plan y por qué'),
                 const SizedBox(height: 12),
                 FadeSlideIn(
                   i: 2,
-                  child: Semantics(
-                    label:
-                        'Columnas: tu plan ganó en ${r.monthly.where((d) => d > 0).length} de ${r.months.length} meses.',
-                    child: MonthlyDiffChart(r),
-                  ),
+                  child: r.steps.isEmpty
+                      ? Semantics(
+                          label:
+                              'Columnas: tu plan ganó en ${r.monthly.where((d) => d > 0).length} de ${r.months.length} meses.',
+                          child: MonthlyDiffChart(r),
+                        )
+                      : _MonthList(r),
                 ),
                 const SizedBox(height: 24),
                 const _Title('Si el futuro cambia', 'Próximos 3 meses'),
@@ -477,6 +489,241 @@ class _Title extends StatelessWidget {
       Text(label.toUpperCase(), style: monoLabel()),
       const SizedBox(height: 6),
       Text(title, style: h3(color: RamasColors.ink, size: 24)),
+    ],
+  );
+}
+
+/// "Qué habría pasado", en una frase y tres datos.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard(this.r);
+  final PlanResult r;
+
+  @override
+  Widget build(BuildContext context) {
+    final rates = r.rates;
+    final trend = rates.length > 1 ? (rates.last / rates.first - 1) * 100 : 0;
+    final won = r.ganancia >= 0;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: won ? RamasColors.violetSoft : RamasColors.coralSoft,
+        borderRadius: BorderRadius.circular(RamasRadius.s),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Icon(
+                won ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                color: won ? RamasColors.violet : RamasColors.coralDeep,
+                size: 20,
+              ),
+              Text(
+                'EN RESUMEN',
+                style: monoLabel(
+                  color: won ? RamasColors.violet : RamasColors.coralDeep,
+                ),
+              ),
+            ],
+          ),
+          RichNote(r.summary, style: sans(15, height: 1.5)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (r.usdMoved > 0)
+                _Chip(Icons.swap_horiz_rounded, '${money(r.usdMoved)} movidos'),
+              _Chip(
+                Icons.event_available_rounded,
+                'Actuó ${r.activeMonths} de ${r.months.length} meses',
+              ),
+              if (rates.length > 1)
+                _Chip(
+                  trend >= 0
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  'Dólar ${trend >= 0 ? '+' : '−'}${trend.abs().round()} % en 6 meses',
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(icon, size: 15, color: RamasColors.inkSoft),
+        Text(text, style: sans(12.5, w: FontWeight.w600)),
+      ],
+    ),
+  );
+}
+
+/// Mes a mes: cotización, qué hizo el plan, cuánto sumó o restó y por qué.
+class _MonthList extends StatelessWidget {
+  const _MonthList(this.r);
+  final PlanResult r;
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(spacing: 8, children: [for (final s in r.steps) _MonthRow(s)]);
+}
+
+class _MonthRow extends StatelessWidget {
+  const _MonthRow(this.s);
+  final PlanStep s;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = s.rateChangePct > .5, down = s.rateChangePct < -.5;
+    final deltaColor = s.delta > 0
+        ? RamasColors.violet
+        : s.delta < 0
+        ? RamasColors.coralDeep
+        : RamasColors.inkSoft;
+    final note = _why(s);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: RamasColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          SizedBox(
+            width: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.month.toUpperCase(),
+                  style: monoLabel(color: RamasColors.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(dots(s.rateClose), style: sans(13, w: FontWeight.w700)),
+                if (up || down)
+                  Text(
+                    '${up ? '↑' : '↓'} ${s.rateChangePct.abs().round()} %',
+                    style: sans(
+                      11.5,
+                      w: FontWeight.w700,
+                      color: up ? RamasColors.green : RamasColors.coralDeep,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  s.action ?? 'Sin movimientos',
+                  style: sans(
+                    14,
+                    w: FontWeight.w700,
+                    ls: -.02,
+                    color: s.action == null
+                        ? RamasColors.inkSoft
+                        : RamasColors.ink,
+                  ),
+                ),
+                if (note.isNotEmpty)
+                  Text(
+                    note,
+                    style: sans(12.5, color: RamasColors.inkSoft, height: 1.4),
+                  ),
+              ],
+            ),
+          ),
+          Text(
+            s.delta == 0 ? '—' : money(s.delta, signed: true),
+            style: sans(14, w: FontWeight.w800, color: deltaColor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// El porqué de un mes, sin repetir lo que hizo el plan (eso va en el título).
+/// Lo que mueve el resultado cada mes es el dólar: todos los dólares que fuiste
+/// guardando valen más cuando sube y menos cuando baja.
+String _why(PlanStep s) {
+  final pct = s.rateChangePct;
+  final dollar = pct.abs() < .5
+      ? 'El dólar casi no se movió'
+      : 'El dólar ${pct > 0 ? 'subió' : 'bajó'} ${pct.abs().round()} %';
+  if (s.action == null) {
+    // Sin movimientos: la nota del simulador explica por qué no actuó.
+    final i = s.note.indexOf(': ');
+    return i >= 0 ? s.note.substring(i + 2) : s.note;
+  }
+  if (s.action!.startsWith('Tu plata parada')) {
+    return 'Lo que no usabas rindió en belo: sumaste ${money(s.delta)} frente a dejarlo quieto.';
+  }
+  if (s.action!.startsWith('Meta cumplida')) {
+    return '$dollar. Lo que ya habías apartado ${pct >= 0 ? 'valió más' : 'valió menos'}.';
+  }
+  final sold = s.action!.contains('a pesos');
+  if (s.delta.abs() < 1) return '$dollar: ese mes quedaste igual.';
+  if (s.delta > 0) {
+    return sold
+        ? '$dollar después de pasar a pesos: esta vez te convino (${money(s.delta, signed: true)}).'
+        : '$dollar y todo lo que fuiste guardando en dólares valió más (${money(s.delta, signed: true)}).';
+  }
+  return sold
+      ? '$dollar: los dólares que pasaste a pesos valían más (${money(s.delta, signed: true)}).'
+      : '$dollar y lo que tenías en dólares valió menos en pesos (${money(s.delta, signed: true)}). '
+            'Es normal: se compensa cuando vuelve a subir.';
+}
+
+class _Insights extends StatelessWidget {
+  const _Insights(this.items);
+  final List<String> items;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 10,
+    children: [
+      for (final i in items)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.lightbulb_outline_rounded,
+                size: 18,
+                color: RamasColors.violet,
+              ),
+            ),
+            Expanded(child: Text(i, style: sans(14, height: 1.45))),
+          ],
+        ),
     ],
   );
 }
