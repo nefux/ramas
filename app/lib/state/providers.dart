@@ -96,6 +96,142 @@ final interpretProvider = FutureProvider.family<PlanRule?, String>(
   (r, text) => r.watch(repositoryProvider).interpret(text),
   retry: retryPolicy,
 );
+
+final interpretRichProvider =
+    FutureProvider.family<InterpretResult, (String, String?)>(
+      (r, args) =>
+          r.watch(repositoryProvider).interpretRich(args.$1, context: args.$2),
+      retry: retryPolicy,
+    );
+
+/// Estado de la conversación multi-turno con el asistente.
+class AgentChatState {
+  const AgentChatState({
+    this.messages = const [],
+    this.loading = false,
+    this.error,
+    this.lastQuestion,
+    this.screenContext,
+  });
+
+  final List<AgentChatMessage> messages;
+  final bool loading;
+  final String? error;
+  final String? lastQuestion;
+  final String? screenContext;
+
+  AgentChatState copyWith({
+    List<AgentChatMessage>? messages,
+    bool? loading,
+    String? error,
+    bool clearError = false,
+    String? lastQuestion,
+    String? screenContext,
+  }) => AgentChatState(
+    messages: messages ?? this.messages,
+    loading: loading ?? this.loading,
+    error: clearError ? null : (error ?? this.error),
+    lastQuestion: lastQuestion ?? this.lastQuestion,
+    screenContext: screenContext ?? this.screenContext,
+  );
+}
+
+final agentSheetOpenProvider = NotifierProvider<AgentSheetOpenNotifier, bool>(
+  AgentSheetOpenNotifier.new,
+);
+
+class AgentSheetOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setOpen(bool value) => state = value;
+}
+
+final agentMessagesProvider =
+    NotifierProvider<AgentChatNotifier, AgentChatState>(AgentChatNotifier.new);
+
+class AgentChatNotifier extends Notifier<AgentChatState> {
+  @override
+  AgentChatState build() {
+    ref.watch(repositoryProvider);
+    return const AgentChatState();
+  }
+
+  void setContext(String? screenContext) {
+    if (screenContext != null && screenContext != state.screenContext) {
+      state = state.copyWith(screenContext: screenContext);
+    }
+  }
+
+  void clear() => state = AgentChatState(screenContext: state.screenContext);
+
+  Future<void> send(String rawQuestion, {String? screenContext}) async {
+    final question = rawQuestion.trim();
+    if (question.isEmpty || state.loading) return;
+    final ctx = screenContext ?? state.screenContext;
+    final history = List<AgentChatMessage>.of(state.messages);
+    final userMsg = AgentChatMessage(role: 'user', content: question);
+    state = state.copyWith(
+      messages: [...history, userMsg],
+      loading: true,
+      clearError: true,
+      lastQuestion: question,
+      screenContext: ctx,
+    );
+    try {
+      final repo = ref.read(repositoryProvider);
+      AgentReply reply;
+      try {
+        reply = await repo.askAgent(
+          question,
+          history: history,
+          screenContext: ctx,
+        );
+      } on Object catch (e) {
+        final appErr = AppError.from(e);
+        final canFallbackDemo =
+            repo is! DemoRepository &&
+            ref.read(isDemoProvider) &&
+            (appErr.isConnection ||
+                appErr.kind == AppErrorKind.server ||
+                appErr.kind == AppErrorKind.session);
+        if (!canFallbackDemo) rethrow;
+        reply = await DemoRepository().askAgent(
+          question,
+          history: history,
+          screenContext: ctx,
+        );
+      }
+      state = state.copyWith(
+        messages: [
+          ...state.messages,
+          AgentChatMessage(
+            role: 'assistant',
+            content: reply.reply,
+            reply: reply,
+          ),
+        ],
+        loading: false,
+        clearError: true,
+      );
+    } on Object catch (e) {
+      state = state.copyWith(loading: false, error: AppError.from(e).message);
+    }
+  }
+
+  Future<void> retryLast() async {
+    final last = state.lastQuestion;
+    if (last == null || state.loading) return;
+    final trimmed =
+        state.messages.isNotEmpty &&
+            state.messages.last.role == 'user' &&
+            state.messages.last.content == last
+        ? state.messages.sublist(0, state.messages.length - 1)
+        : state.messages;
+    state = state.copyWith(messages: trimmed, clearError: true);
+    await send(last);
+  }
+}
+
 final planResultProvider = FutureProvider.family<PlanResult, PlanRule>(
   (r, rule) => r.watch(repositoryProvider).testPlan(rule),
   retry: retryPolicy,

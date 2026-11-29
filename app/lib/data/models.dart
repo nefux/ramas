@@ -282,6 +282,38 @@ class HistoryItem {
 }
 
 /// Resultado de probar un plan sobre los últimos 6 meses (cifras calculadas en el backend).
+/// Un mes de la simulación: cotización, qué hizo el plan y cómo le fue.
+class PlanStep {
+  const PlanStep({
+    required this.month,
+    required this.rate,
+    required this.rateClose,
+    required this.rateChangePct,
+    this.action,
+    this.usdMoved = 0,
+    this.delta = 0,
+    this.note = '',
+  });
+
+  final String month;
+
+  /// Cotización con la que operó el plan y al cierre del mes (pesos por dólar).
+  final num rate, rateClose;
+
+  /// Cambio del dólar al cierre frente al mes anterior (%).
+  final num rateChangePct;
+
+  /// Qué hizo el plan ese mes (null = no movió plata).
+  final String? action;
+  final num usdMoved;
+
+  /// Cuánto sumó o restó ese mes frente a "lo que hiciste".
+  final num delta;
+
+  /// La explicación en simple.
+  final String note;
+}
+
 class PlanResult {
   const PlanResult({
     required this.months,
@@ -291,11 +323,33 @@ class PlanResult {
     this.baselineLabel = 'Lo que hiciste',
     this.dataSource = 'Cuenta de ejemplo · jun–nov',
     this.rateSource = 'Dólar MEP · jun–nov',
+    this.rates = const [],
+    this.steps = const [],
+    this.summary = '',
+    this.insights = const [],
+    this.usdMoved = 0,
+    this.activeMonths = 0,
   });
   final List<String> months;
   final List<num> hecho, conPlan;
   final List<(String, num)> scenarios;
   final String baselineLabel, dataSource, rateSource;
+
+  /// Cotización del dólar al cierre de cada mes (pesos por dólar).
+  final List<num> rates;
+
+  /// Qué pasó cada mes (puede venir vacío si el servidor es viejo).
+  final List<PlanStep> steps;
+
+  /// Una o dos frases con el resultado y el porqué.
+  final String summary;
+
+  /// Por qué ganó o perdió, y qué tener en cuenta.
+  final List<String> insights;
+
+  /// US$ que movió el plan y en cuántos meses actuó.
+  final num usdMoved;
+  final int activeMonths;
   List<num> get diff => [
     for (var i = 0; i < months.length; i++) conPlan[i] - hecho[i],
   ];
@@ -327,17 +381,111 @@ class BeloStatus {
   final String? belotag;
 }
 
+/// Resultado rico de interpretar un plan en lenguaje natural (`POST /api/plans/interpret`).
+class InterpretResult {
+  const InterpretResult({
+    required this.understood,
+    this.rule,
+    this.warnings = const [],
+    this.reason,
+    this.ask,
+    this.suggestions = const [],
+  });
+  final bool understood;
+  final PlanRule? rule;
+  final List<String> warnings;
+  final String? reason;
+  final String? ask;
+  final List<String> suggestions;
+}
+
+/// Opción sugerida para un objetivo (`POST /api/goals/interpret` o cálculo local).
+class GoalOptionModel {
+  const GoalOptionModel({
+    required this.name,
+    required this.detail,
+    required this.rule,
+  });
+  final String name;
+  final String detail;
+  final PlanRule rule;
+}
+
+/// Resultado de interpretar un objetivo escrito en texto libre (`POST /api/goals/interpret`).
+class GoalInterpretResult {
+  const GoalInterpretResult({
+    required this.understood,
+    required this.goalLabel,
+    required this.amountUsd,
+    required this.months,
+    this.summary,
+    this.warning,
+    this.ask,
+    this.usedAi = false,
+    this.options = const [],
+  });
+  final bool understood;
+  final String goalLabel;
+  final int amountUsd;
+  final int months;
+  final String? summary;
+  final String? warning;
+  final String? ask;
+  final bool usedAi;
+  final List<GoalOptionModel> options;
+}
+
 /// Qué consultó el agente para responder ("12 monedas consultadas").
 typedef AgentTool = (String tool, bool ok, String summary);
 
+/// Acción sugerida por el asistente que la app puede ejecutar o navegar.
+class AgentAction {
+  const AgentAction({
+    required this.label,
+    required this.kind,
+    this.payload = const {},
+  });
+  final String label;
+  final String kind;
+  final Map<String, dynamic> payload;
+}
+
+/// Mensaje en la conversación multi-turno con el asistente.
+class AgentChatMessage {
+  AgentChatMessage({
+    required this.role,
+    required this.content,
+    this.reply,
+    DateTime? timestamp,
+  }) : timestamp = timestamp ?? DateTime.now();
+  final String role;
+  final String content;
+  final AgentReply? reply;
+  final DateTime timestamp;
+}
+
 /// Respuesta del agente (`POST /api/agent/ask`).
 class AgentReply {
-  const AgentReply(this.reply, {this.agentUsed = false, this.tools = const []});
+  const AgentReply(
+    this.reply, {
+    this.agentUsed = false,
+    this.tools = const [],
+    this.mode = 'demo',
+    this.actions = const [],
+    this.suggestions = const [],
+  });
   final String reply;
 
   /// false = respondió con un resumen armado sin IA (igual con datos reales).
   final bool agentUsed;
   final List<AgentTool> tools;
+
+  /// `demo` | `live` | `belo`.
+  final String mode;
+  final List<AgentAction> actions;
+  final List<String> suggestions;
+
+  List<AgentTool> get toolsUsed => tools;
 }
 
 /// Resultado de sincronizar con belo (`POST /api/belo/sync`).

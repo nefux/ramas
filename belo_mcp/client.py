@@ -412,6 +412,7 @@ class BeloMCPClient:
         http = self._ensure_http()
         headers = {
             "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
             "Authorization": f"Bearer {self._access_token}",
         }
         if self._mcp_session_id:

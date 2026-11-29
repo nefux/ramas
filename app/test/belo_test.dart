@@ -71,9 +71,14 @@ class FakeBeloRepo extends DemoRepository {
   }
 
   @override
-  Future<AgentReply> askAgent(String question) async => const AgentReply(
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  }) async => const AgentReply(
     'Tenés **US\$500** en dólares.',
     agentUsed: true,
+    mode: 'belo',
     tools: [('belo_get_balances', true, '12 monedas consultadas')],
   );
 
@@ -223,7 +228,7 @@ void main() {
     expect(find.text('BELO'), findsOneWidget);
     expect(find.text('SIMULAR'), findsNothing);
 
-    await t.tap(find.byTooltip('Preguntarle a mi agente'));
+    await t.tap(find.byKey(const ValueKey('agent-bubble')));
     await t.pumpAndSettle();
     await t.tap(find.text('¿Cuánto tengo en dólares?'));
     await t.pumpAndSettle();

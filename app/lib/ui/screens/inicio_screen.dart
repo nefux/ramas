@@ -11,7 +11,6 @@ import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/account_button.dart';
-import '../components/agent_sheet.dart';
 import '../components/brand.dart';
 import '../components/first_steps.dart';
 import '../components/desk.dart';
@@ -44,17 +43,36 @@ class InicioScreen extends ConsumerWidget {
             children: [
               // Con riel, el logo ya está en el riel.
               if (!context.windowSize.hasRail) const RamasLogo(size: 28),
-              const Spacer(),
-              const DemoButton(),
-              const _BeloActions(),
-              IconButton(
-                tooltip: 'Cómo funciona',
-                color: RamasColors.cream,
-                onPressed: () => showOnboarding(context, ref),
-                icon: const Icon(Icons.help_outline_rounded),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const DemoButton(),
+                        const _BeloActions(),
+                        IconButton(
+                          tooltip: 'Cómo funciona',
+                          color: RamasColors.cream,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 38,
+                            minHeight: 38,
+                          ),
+                          onPressed: () => showOnboarding(context, ref),
+                          icon: const Icon(Icons.help_outline_rounded),
+                        ),
+                        const SizedBox(width: 2),
+                        const AccountButton(),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(width: 2),
-              const AccountButton(),
             ],
           ),
           Text(
@@ -423,7 +441,7 @@ Future<void> syncBelo(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// Cabecera en modo belo: insignia "belo" y botón del agente.
+/// Cabecera en modo belo: insignia "belo".
 class _BeloActions extends ConsumerWidget {
   const _BeloActions();
 
@@ -431,44 +449,29 @@ class _BeloActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final acc = ref.watch(accountProvider).value;
     if (acc == null || !acc.isBelo) return const SizedBox.shrink();
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Tooltip(
-          message: acc.belotag == null
-              ? 'Conectado a belo'
-              : 'Conectado a belo · ${acc.belotag}',
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => context.push('/belo'),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: RamasColors.lime,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  const Icon(
-                    Icons.link_rounded,
-                    size: 14,
-                    color: RamasColors.ink,
-                  ),
-                  Text('BELO', style: monoLabel(color: RamasColors.ink)),
-                ],
-              ),
-            ),
+    return Tooltip(
+      message: acc.belotag == null
+          ? 'Conectado a belo'
+          : 'Conectado a belo · ${acc.belotag}',
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => context.push('/belo'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: RamasColors.lime,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              const Icon(Icons.link_rounded, size: 14, color: RamasColors.ink),
+              Text('BELO', style: monoLabel(color: RamasColors.ink)),
+            ],
           ),
         ),
-        IconButton(
-          tooltip: 'Preguntarle a mi agente',
-          color: RamasColors.cream,
-          onPressed: () => showAgentSheet(context, ref),
-          icon: const Icon(Icons.chat_bubble_outline_rounded),
-        ),
-      ],
+      ),
     );
   }
 }

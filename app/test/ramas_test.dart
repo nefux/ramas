@@ -34,8 +34,11 @@ void main() {
     final r = await repo.testPlan(
       const PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 600),
     );
-    expect(r.monthly.skip(2).every((d) => d == 0), isTrue);
-    expect(r.monthly.take(2).any((d) => d != 0), isTrue);
+    // Después de juntar la meta no compra más (lo ya guardado sigue al dólar).
+    expect(r.steps.take(2).every((s) => s.usdMoved == 300), isTrue);
+    expect(r.steps.skip(2).every((s) => s.usdMoved == 0), isTrue);
+    expect(r.usdMoved, 600);
+    expect(r.steps[2].action, contains('Meta cumplida'));
   });
 
   test('activar un plan guarda el anterior como rama pasada', () async {
@@ -227,14 +230,37 @@ void main() {
       expect(find.text('O ELEGÍ UN TIPO DE PLAN'), findsOneWidget);
     });
 
-    testWidgets('objetivo arma opciones y las compara', (t) async {
+    testWidgets('objetivo arma opciones, pasa por paso 2 y las compara', (
+      t,
+    ) async {
       phone(t);
       await t.pumpWidget(const ProviderScope(child: RamasApp()));
       router.go('/plan/objetivo');
       await t.pumpAndSettle();
       expect(find.text('CAMINOS POSIBLES'), findsOneWidget);
-      await t.tap(find.text('Comparar estas opciones'));
+
+      // Elegir el segundo camino ("Compra periódica") y pasar al paso 2.
+      await t.dragUntilVisible(
+        find.text('Compra periódica'),
+        find.byType(ListView).first,
+        const Offset(0, -200),
+      );
+      await t.tap(find.text('Compra periódica'));
       await t.pumpAndSettle();
+
+      await t.tap(find.text('Ajustar este camino'));
+      await t.pumpAndSettle();
+      expect(find.text('PASO 2 DE 3 · TU OBJETIVO'), findsOneWidget);
+      expect(find.text('Ajustá los números'), findsOneWidget);
+      expect(find.text('Límite por movimiento'), findsOneWidget);
+      expect(find.text('Nunca tocar (en pesos)'), findsOneWidget);
+
+      // Ajustar un valor y continuar al resultado comparando con las demás opciones.
+      await t.drag(find.byType(Slider).first, const Offset(40, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Probar y comparar opciones'));
+      await t.pumpAndSettle();
+
       await t.ensureVisible(find.text('RAMAS LADO A LADO'));
       expect(find.text('RAMAS LADO A LADO'), findsOneWidget);
     });
@@ -272,7 +298,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        expect(find.text('Tus movimientos reales'), findsOneWidget);
+        expect(find.textContaining('Tus movimientos reales'), findsWidgets);
         expect(
           find.textContaining(
             'Extracto belo · jun–nov · Dólar MEP oficial · jun–nov.',

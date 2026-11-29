@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../core/env.dart';
 import 'app_error.dart';
+import 'goal_parser.dart';
 import 'models.dart';
 import 'plan_parser.dart';
 import 'repository.dart';
@@ -79,8 +80,8 @@ class ApiRepository implements Repository {
     () => _dio.post<Object>(path, data: body ?? const {}, options: options),
   );
 
-  /// belo + IA pueden tardar (el backend corta a los 22 s): margen de 35 s.
-  static final _slow = Options(receiveTimeout: const Duration(seconds: 35));
+  /// belo + IA pueden tardar (el backend corta a los 15 s en chat): margen de 25 s.
+  static final _slow = Options(receiveTimeout: const Duration(seconds: 25));
 
   Future<Map<String, dynamic>> _send(
     Future<Response<Object>> Function() call,
@@ -156,14 +157,78 @@ class ApiRepository implements Repository {
 
   /// Si el servidor no responde, se interpreta en el teléfono (mismas reglas).
   @override
-  Future<PlanRule?> interpret(String text) async {
+  Future<PlanRule?> interpret(String text) async =>
+      (await interpretRich(text)).rule;
+
+  @override
+  Future<InterpretResult> interpretRich(String text, {String? context}) async {
     try {
-      final j = await _post('/plans/interpret', {'text': text});
-      if (j['understood'] != true || j['rule'] == null) return null;
-      return ruleFromJson(_map(j['rule']));
+      final j = await _post('/plans/interpret', {
+        'text': text,
+        if (context != null && context.trim().isNotEmpty) 'context': context,
+      });
+      final understood = j['understood'] == true && j['rule'] != null;
+      return InterpretResult(
+        understood: understood,
+        rule: understood ? ruleFromJson(_map(j['rule'])) : null,
+        warnings: _strings(j['warnings']),
+        reason: _optString(j['reason']),
+        ask: _optString(j['ask']),
+        suggestions: _strings(j['suggestions']),
+      );
     } on AppError catch (e) {
       if (e.isConnection || e.kind == AppErrorKind.server) {
-        return parsePlan(text);
+        final local = parsePlan(text);
+        if (local != null) {
+          return InterpretResult(
+            understood: true,
+            rule: local,
+            warnings: local.warning == null ? const [] : [local.warning!],
+          );
+        }
+        return const InterpretResult(
+          understood: false,
+          reason: 'No pude conectarme al servidor y el intérprete local no reconoció una regla exacta.',
+          ask: 'Probá indicando un porcentaje, un monto en US\$, días para rendir o una cotización del dólar.',
+          suggestions: planExamples,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<GoalInterpretResult> interpretGoal(String text) async {
+    try {
+      final j = await _post('/goals/interpret', {'text': text}, _slow);
+      final opts = [
+        for (final o in _list(j['options']))
+          GoalOptionModel(
+            name: '${o['name'] ?? ''}',
+            detail: '${o['detail'] ?? ''}',
+            rule: ruleFromJson(_map(o['rule'])),
+          ),
+      ];
+      return GoalInterpretResult(
+        understood: j['understood'] == true,
+        goalLabel: '${j['goal_label'] ?? j['goalLabel'] ?? 'Tu objetivo'}',
+        amountUsd: _num(j['amount_usd'] ?? j['amountUsd'], 2500).round(),
+        months: _num(j['months'], 8).round().clamp(3, 24),
+        summary: _optString(j['summary']),
+        warning: _optString(j['warning']),
+        ask: _optString(j['ask']),
+        usedAi: j['used_ai'] == true || j['usedAi'] == true,
+        options: opts,
+      );
+    } on AppError catch (e) {
+      if (e.isConnection || e.kind == AppErrorKind.server) {
+        Profile p;
+        try {
+          p = await profile();
+        } catch (_) {
+          p = const Profile(income: 0, incomeEvery: 'mes', spend: 0);
+        }
+        return interpretGoalLocally(text, p);
       }
       rethrow;
     }
@@ -261,15 +326,41 @@ class ApiRepository implements Repository {
   Future<void> beloDisconnect() => _post('/belo/disconnect');
 
   @override
-  Future<AgentReply> askAgent(String question) async {
-    final j = await _post('/agent/ask', {'question': question}, _slow);
+  Future<AgentReply> askAgent(
+    String question, {
+    List<AgentChatMessage> history = const [],
+    String? screenContext,
+  }) async {
+    final j = await _post('/agent/ask', {
+      'question': question,
+      if (history.isNotEmpty)
+        'history': [
+          for (final m in history) {'role': m.role, 'content': m.content},
+        ],
+      if (screenContext != null && screenContext.isNotEmpty)
+        'screen_context': screenContext,
+    }, _slow);
     return AgentReply(
       '${j['reply'] ?? ''}',
       agentUsed: j['agent_used'] == true,
+      mode: switch (j['mode']) {
+        'belo' => 'belo',
+        'live' => 'live',
+        _ => 'demo',
+      },
       tools: [
         for (final t in _list(j['tools_used']))
           ('${t['tool'] ?? ''}', t['ok'] != false, '${t['summary'] ?? ''}'),
       ],
+      actions: [
+        for (final a in _list(j['actions']))
+          AgentAction(
+            label: '${a['label'] ?? ''}',
+            kind: '${a['kind'] ?? 'navigate'}',
+            payload: _map(a['payload']),
+          ),
+      ],
+      suggestions: _strings(j['suggestions']),
     );
   }
 
@@ -356,6 +447,16 @@ Map<String, dynamic> _map(Object? v) =>
 
 List<Map<String, dynamic>> _list(Object? v) =>
     v is List ? [for (final e in v) _map(e)] : const [];
+
+List<String> _strings(Object? v) => v is List
+    ? [
+        for (final e in v)
+          if ('$e'.trim().isNotEmpty) '$e'.trim(),
+      ]
+    : const [];
+
+String? _optString(Object? v) =>
+    v is String && v.trim().isNotEmpty ? v.trim() : null;
 
 T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
     values.where((e) => e.name == name).firstOrNull ?? fallback;
@@ -499,5 +600,28 @@ PlanResult planResultFromJson(Map<String, dynamic> j) {
     baselineLabel: text(j['baseline_label'], 'Lo que hiciste'),
     dataSource: text(j['data_source'], 'Cuenta de ejemplo · jun–nov'),
     rateSource: text(j['rate_source'], 'Dólar MEP · jun–nov'),
+    rates: nums(j['rates']),
+    steps: [
+      for (final m in _list(j['detail']))
+        PlanStep(
+          month: '${m['month'] ?? ''}',
+          rate: _num(m['rate']),
+          rateClose: _num(m['rate_close'], _num(m['rate'])),
+          rateChangePct: _num(m['rate_change_pct']),
+          action: m['action'] is String && (m['action'] as String).isNotEmpty
+              ? m['action'] as String
+              : null,
+          usdMoved: _num(m['usd_moved']),
+          delta: _num(m['delta']),
+          note: '${m['note'] ?? ''}',
+        ),
+    ],
+    summary: text(j['summary'], ''),
+    insights: [
+      for (final i in (j['insights'] as List? ?? const []))
+        if ('$i'.trim().isNotEmpty) '$i'.trim(),
+    ],
+    usdMoved: _num(j['usd_moved']),
+    activeMonths: _num(j['active_months']).toInt(),
   );
 }

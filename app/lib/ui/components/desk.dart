@@ -391,8 +391,11 @@ class DeskTimeline extends StatelessWidget {
 /// Pasos para armar un plan (flujo de /plan/*), los mismos 3 que dice la
 /// pastilla "Paso N de 3". [step]: 0 elegir, 1 ajustar, 2 probar y activar.
 class PlanStepsAside extends StatelessWidget {
-  const PlanStepsAside(this.step, {super.key});
+  const PlanStepsAside(this.step, {super.key, this.statusNote});
   final int step;
+
+  /// Nota opcional (p. ej. "Falta ajustar tu idea" cuando no se entendió).
+  final String? statusNote;
 
   static const _steps = [
     (
@@ -412,9 +415,47 @@ class PlanStepsAside extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DeskSection(
     'CÓMO SE ARMA UN PLAN',
-    child: DeskTimeline([
-      for (final (i, (t, s)) in _steps.indexed)
-        DeskStep(t, sub: s, current: i == step, done: i < step),
-    ]),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DeskTimeline([
+          for (final (i, (t, s)) in _steps.indexed)
+            DeskStep(t, sub: s, current: i == step, done: i < step),
+        ]),
+        if (statusNote != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: RamasColors.amberSoft.withValues(alpha: .16),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: RamasColors.amber.withValues(alpha: .55),
+              ),
+            ),
+            child: Row(
+              spacing: 8,
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: RamasColors.amber,
+                ),
+                Expanded(
+                  child: Text(
+                    statusNote!,
+                    style: sans(
+                      12.5,
+                      w: FontWeight.w600,
+                      color: RamasColors.cream,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
   );
 }

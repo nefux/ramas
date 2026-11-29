@@ -25,6 +25,7 @@ from belo_mcp import (
 from belo_mcp.client import TOKEN_FILE
 
 from .agent import BeloAgent
+from .belo_mock_data import SIMULATED_BELOTAG, SimulatedBeloMCPClient, get_simulated_belo_summary
 from .config import Settings
 from .engine import hhmm_now, new_history_id, utc_now
 from .schemas import HistoryIcon, HistoryStatus, Proposal, RuleKind
@@ -364,44 +365,183 @@ class BeloService:
             "tools_used": agent_res.tools_used,
         }
 
-    async def analyze_with_agent(self, user_id: str) -> dict[str, Any]:
-        """Ejecuta el agente sobre la cuenta belo del usuario y retorna decisión + trazas."""
-        res = await self.sync_and_evaluate(user_id)
+    async def _build_account_context(
+        self,
+        user_id: str,
+        acc: dict[str, Any],
+        plan_row: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        pending_rows = await self.store.list_proposal_rows(user_id, status_filter="pending")
+        recent_history = await self.store.list_history_rows(user_id)
         return {
-            "decision": res["decision"],
-            "message": res["message"],
-            "proposals_created": res["proposals_created"],
-            "proposal": res["proposal"],
-            "agent_used": res["agent_used"],
-            "tools_used": res["tools_used"],
+            "income": float(acc.get("income", 0)),
+            "income_every": str(acc.get("income_every", "una vez por mes")),
+            "spend": float(acc.get("spend", 0)),
+            "goal_saved": float(acc.get("goal_saved", 0)),
+            "pending_count": len(pending_rows),
+            "belotag": acc.get("belotag") or (SIMULATED_BELOTAG if acc.get("mode", "demo") == "demo" else None),
+            "username": acc.get("username"),
+            "active_plan_since": plan_row.get("since_label") if plan_row else None,
+            "recent_history": [
+                {"day": h.get("day_label"), "title": h.get("title"), "status": h.get("status")}
+                for h in recent_history[:5]
+            ],
         }
 
-    async def ask_agent(self, user_id: str, question: str) -> dict[str, Any]:
-        """Consulta en vivo al agente sobre la cuenta real de belo del usuario."""
+    async def analyze_with_agent(self, user_id: str) -> dict[str, Any]:
+        """Ejecuta el agente sobre la cuenta del usuario (belo conectado o simulado en demo)."""
+        acc = await self.store.ensure_seeded(user_id)
+        _, source = await self._resolve_token_source(user_id)
+        if source != "none":
+            res = await self.sync_and_evaluate(user_id)
+            return {
+                "decision": res["decision"],
+                "message": res["message"],
+                "proposals_created": res["proposals_created"],
+                "proposal": res["proposal"],
+                "agent_used": res["agent_used"],
+                "tools_used": res["tools_used"],
+            }
+
+        mode = str(acc.get("mode") or "demo")
+        if mode != "demo":
+            return {
+                "decision": "wait",
+                "message": "Todavía no conectaste tu cuenta de belo. Conectala desde /belo para analizar movimientos reales.",
+                "proposals_created": 0,
+                "proposal": None,
+                "agent_used": False,
+                "tools_used": [],
+            }
+
+        plan_row = await self.store.get_active_plan_row(user_id)
+        pending_rows = await self.store.list_proposal_rows(user_id, status_filter="pending")
+        recent_history = await self.store.list_history_rows(user_id)
+        rule = _rule_from_plan_row(plan_row) if plan_row is not None else None
+        paused = bool(plan_row["paused"]) if plan_row is not None else False
+
+        sim_client = SimulatedBeloMCPClient()
+        sim_bridge = BeloRamasBridge(
+            BeloTools(sim_client),
+            default_rate=Decimal(str(self.settings.belo_default_rate)),
+        )
+        agent_res = await self._agent.analyze(
+            client=sim_client,  # type: ignore[arg-type]
+            bridge=sim_bridge,
+            rule=rule,
+            paused=paused,
+            goal_saved=float(acc.get("goal_saved", 0)),
+            pending_count=len(pending_rows),
+            last_synced_tx_id=None,
+            pesos_usd=float(acc["pesos"]),
+            dolares_usd=float(acc["dolares"]),
+            rate=float(acc["rate"]),
+            recent_history=recent_history,
+            data_source="simulada (cuenta demo / Belo simulado)",
+        )
+        proposals_created = 0
+        if agent_res.proposal is not None and plan_row is not None:
+            await self.store.create_proposal(user_id, agent_res.proposal, plan_id=plan_row["id"])
+            proposals_created = 1
+
+        return {
+            "decision": agent_res.decision,
+            "message": agent_res.message,
+            "proposals_created": proposals_created,
+            "proposal": agent_res.proposal,
+            "agent_used": agent_res.agent_used,
+            "tools_used": agent_res.tools_used,
+        }
+
+    async def ask_agent(
+        self,
+        user_id: str,
+        question: str,
+        *,
+        history: list[dict[str, str]] | None = None,
+        screen_context: str | None = None,
+    ) -> dict[str, Any]:
+        """Consulta al agente en modos demo, live o belo sin requerir OAuth previo en demo/live."""
         acc = await self.store.ensure_seeded(user_id)
         plan_row = await self.store.get_active_plan_row(user_id)
         rule = _rule_from_plan_row(plan_row) if plan_row is not None else None
         paused = bool(plan_row["paused"]) if plan_row is not None else False
+        mode = str(acc.get("mode") or "demo")
+        account_context = await self._build_account_context(user_id, acc, plan_row)
 
-        client, bridge = await self._open_bridge(user_id)
-        try:
-            b_acc = await bridge.get_account(belotag=acc.get("belotag"))
+        _, source = await self._resolve_token_source(user_id)
+        if source != "none":
+            client, bridge = await self._open_bridge(user_id)
+            try:
+                b_acc = await bridge.get_account(belotag=acc.get("belotag"))
+                res = await self._agent.ask(
+                    client=client,
+                    question=question,
+                    rule=rule,
+                    paused=paused,
+                    account_summary=b_acc.to_dict(),
+                    history=history,
+                    screen_context=screen_context,
+                    mode=mode,
+                    account_context=account_context,
+                    data_source="en vivo (Belo conectado)",
+                )
+            except BeloToolError as exc:
+                raise _translate_belo_tool_error(exc) from exc
+            finally:
+                await client.close()
+        elif mode == "demo":
+            sim_client = SimulatedBeloMCPClient()
+            sim_summary = get_simulated_belo_summary()
+            account_summary = {
+                "pesos": float(acc["pesos"]),
+                "dolares": float(acc["dolares"]),
+                "rendimiento": float(acc["rendimiento"]),
+                "rate": float(acc["rate"]),
+                "vaults_total_usd": sim_summary["vaults_total_usd"],
+                "currencies_count": sim_summary["currencies_count"],
+                "transactions_count": sim_summary["transactions_count"],
+                "recent_movements": sim_summary["top_movements"][:5],
+            }
             res = await self._agent.ask(
-                client=client,
+                client=sim_client,  # type: ignore[arg-type]
                 question=question,
                 rule=rule,
                 paused=paused,
-                account_summary=b_acc.to_dict(),
+                account_summary=account_summary,
+                history=history,
+                screen_context=screen_context,
+                mode="demo",
+                account_context=account_context,
+                data_source="simulada (cuenta demo / Belo simulado)",
             )
-        except BeloToolError as exc:
-            raise _translate_belo_tool_error(exc) from exc
-        finally:
-            await client.close()
+        else:
+            account_summary = {
+                "pesos": float(acc["pesos"]),
+                "dolares": float(acc["dolares"]),
+                "rendimiento": float(acc["rendimiento"]),
+                "rate": float(acc["rate"]),
+            }
+            res = await self._agent.ask(
+                client=None,
+                question=question,
+                rule=rule,
+                paused=paused,
+                account_summary=account_summary,
+                history=history,
+                screen_context=screen_context,
+                mode=mode,
+                account_context=account_context,
+                data_source="cuenta Ramas sin Belo conectado",
+            )
 
         return {
             "reply": res.reply,
             "agent_used": res.agent_used,
+            "mode": mode,
             "tools_used": res.tools_used,
+            "actions": res.actions,
+            "suggestions": res.suggestions,
         }
 
     async def run_cron_tick(self) -> dict[str, int]:

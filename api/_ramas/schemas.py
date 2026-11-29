@@ -240,7 +240,8 @@ class HistoryResponse(BaseModel):
 
 
 class InterpretRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=280)
+    text: str = Field(..., min_length=1, max_length=400)
+    context: str | None = Field(default=None, max_length=400)
 
 
 class InterpretResponse(BaseModel):
@@ -249,6 +250,29 @@ class InterpretResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     reason: str | None = None
     ask: str | None = None
+    suggestions: list[str] = Field(default_factory=list)
+
+
+class GoalInterpretRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=280)
+
+
+class GoalOptionSchema(BaseModel):
+    name: str
+    detail: str
+    rule: PlanRule
+
+
+class GoalInterpretResponse(BaseModel):
+    understood: bool = True
+    goal_label: str
+    amount_usd: int
+    months: int
+    summary: str | None = None
+    warning: str | None = None
+    ask: str | None = None
+    options: list[GoalOptionSchema] = Field(default_factory=list)
+    used_ai: bool = False
 
 
 class SimulateRequest(BaseModel):
@@ -260,6 +284,19 @@ class ScenarioItem(BaseModel):
     delta: int
 
 
+class SimulationMonth(BaseModel):
+    """Qué pasó un mes: cotización, qué hizo el plan y cómo le fue."""
+
+    month: str
+    rate: int  # cotización promedio usada para operar (pesos por dólar)
+    rate_close: int  # cotización al cierre (para valuar)
+    rate_change_pct: float  # cambio del cierre vs el mes anterior
+    action: str | None = None  # qué hizo el plan (None = no movió plata)
+    usd_moved: int = 0
+    delta: int = 0  # cuánto sumó/restó ese mes frente a "lo que hiciste"
+    note: str = ""  # explicación en simple
+
+
 class SimulateResponse(BaseModel):
     simulation_hash: str
     months: list[str]
@@ -269,6 +306,13 @@ class SimulateResponse(BaseModel):
     baseline_label: str = "Lo que hiciste"
     data_source: str = "Cuenta de ejemplo · jun–nov"
     rate_source: str = "Dólar MEP · jun–nov"
+    # Detalle con cotizaciones reales (para la gráfica y la explicación).
+    rates: list[int] = Field(default_factory=list)
+    detail: list[SimulationMonth] = Field(default_factory=list)
+    summary: str = ""
+    insights: list[str] = Field(default_factory=list)
+    usd_moved: int = 0
+    active_months: int = 0
 
 
 class ActivatePlanRequest(BaseModel):
@@ -376,14 +420,30 @@ class BeloOAuthStartResponse(BaseModel):
     state: str
 
 
+class ChatMessage(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+class AgentAction(BaseModel):
+    label: str
+    kind: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentAskRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=500)
+    question: str = Field(..., min_length=1, max_length=1000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+    screen_context: str | None = Field(default=None, max_length=120)
 
 
 class AgentAskResponse(BaseModel):
     reply: str
     agent_used: bool = False
+    mode: str = "demo"
     tools_used: list[AgentToolTrace] = Field(default_factory=list)
+    actions: list[AgentAction] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
 
 
 class AgentAnalyzeResponse(BaseModel):

@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ramas/data/models.dart';
 import 'package:ramas/data/plan_parser.dart';
 import 'package:ramas/data/repository.dart';
-import 'package:ramas/ui/screens/plan_nuevo_screen.dart';
 
 void main() {
   group('intérprete de planes', () {
@@ -41,8 +40,11 @@ void main() {
       final b = await repo.testPlan(
         const PlanRule(kind: RuleKind.savePct, value: 60),
       );
-      expect(a.ganancia, 184);
+      // Con la cotización real de cada mes (simulation.dart).
+      expect(a.ganancia, 75);
       expect(b.ganancia, greaterThan(a.ganancia));
+      expect(a.steps, hasLength(6));
+      expect(a.summary, contains('US\$75 más'));
     });
 
     test(
