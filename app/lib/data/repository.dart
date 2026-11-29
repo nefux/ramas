@@ -3,6 +3,7 @@ import 'app_error.dart';
 import 'goal_parser.dart';
 import 'models.dart';
 import 'plan_parser.dart';
+import 'simulation.dart';
 
 /// Contrato de datos. Hoy lo implementa [DemoRepository]; luego un `ApiRepository`
 /// (dio + JWT) con los endpoints del §3.2. Flutter nunca recalcula dinero.
@@ -68,13 +69,6 @@ const _noBelo = AppError(
   'Conectar belo necesita conexión con el servidor. Probá más tarde.',
   kind: AppErrorKind.offline,
 );
-
-/// Datos de ejemplo de los últimos 6 meses (cobro de $1.200 el día 3).
-const _months = ['jun', 'jul', 'ago', 'sep', 'oct', 'nov'];
-const _hecho = [1320, 1450, 1530, 1650, 1770, 1890];
-
-/// Ganancia mes a mes de "guardar el 30 %": el dólar subió casi todos los meses.
-const _base30 = [42, 18, -12, 61, 35, 40];
 
 /// Cuenta de ejemplo en memoria.
 class DemoRepository implements Repository {
@@ -400,81 +394,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<PlanResult> testPlan(PlanRule r) async {
-    // shortcut: fórmulas de ejemplo por tipo de plan; el backend real reproduce 6 meses de tasas.
-    final (monthly, scenarios) = switch (r.kind) {
-      RuleKind.savePct => (
-        [for (final d in _base30) d * r.value / 30],
-        [95 * r.value / 30, 22 * r.value / 30, -48 * r.value / 30],
-      ),
-      RuleKind.saveFixed => (
-        [for (final d in _base30) d * r.value / 360],
-        [95 * r.value / 360, 22 * r.value / 360, -48 * r.value / 360],
-      ),
-      RuleKind.yieldIdle => (
-        [
-          for (final d in [6, 7, 7, 8, 8, 9]) d * (7 / r.value).clamp(.5, 2),
-        ],
-        [
-          for (final d in [9, 9, 9]) d * (7 / r.value).clamp(.5, 2),
-        ],
-      ),
-      RuleKind.convertOnRate => (
-        [
-          for (final d in [0, 0, -6, 0, 24, 0])
-            d * ((r.value - 1100) / 150).clamp(0, 2),
-        ],
-        [
-          for (final d in [-20, 0, 35])
-            d * ((r.value - 1100) / 150).clamp(0, 2),
-        ],
-      ),
-      // Solo compra los meses en que el dólar bajó (ago y oct): a veces le gana a
-      // la compra periódica y a veces no; justo lo que conviene poder comparar.
-      RuleKind.buyOnRate => (
-        [
-          for (final d in [0, 0, 25, 0, 18, 0])
-            d * ((r.value - 1100) / 150).clamp(0, 2),
-        ],
-        [
-          for (final d in [10, 0, 20]) d * ((r.value - 1100) / 150).clamp(0, 2),
-        ],
-      ),
-      RuleKind.buyMonthly => (
-        [for (final d in _base30) d * r.value / 360],
-        [95 * r.value / 360, 22 * r.value / 360, -48 * r.value / 360],
-      ),
-      // Igual que "guardar el X %", pero deja de sumar al llegar a la meta.
-      RuleKind.saveGoal => () {
-        final perMonth = 1200 * r.value / 100;
-        final months = perMonth <= 0 ? 0 : (r.goal / perMonth).ceil();
-        return (
-          [
-            for (var i = 0; i < _base30.length; i++)
-              i < months ? _base30[i] * r.value / 30 : 0,
-          ],
-          [
-            for (final d in [95, 22, -48])
-              d * r.value / 30 * (months.clamp(0, 3) / 3),
-          ],
-        );
-      }(),
-    };
-    var acc = 0;
-    return PlanResult(
-      months: _months,
-      hecho: _hecho,
-      conPlan: [
-        for (var i = 0; i < _months.length; i++)
-          _hecho[i] + (acc += monthly[i].round()),
-      ],
-      scenarios: [
-        ('El dólar sube 10 %', scenarios[0].round()),
-        ('El dólar queda igual', scenarios[1].round()),
-        ('El dólar baja 15 %', scenarios[2].round()),
-      ],
-    );
-  }
+  Future<PlanResult> testPlan(PlanRule r) async => simulatePlan(r);
 
   @override
   Future<void> activate(PlanRule rule) async {

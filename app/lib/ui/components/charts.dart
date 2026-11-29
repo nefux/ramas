@@ -13,10 +13,16 @@ import 'motion_extra.dart';
 const _noTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
 final _tipStyle = sans(13, color: RamasColors.cream, height: 1.45);
 
-Widget _month(List<String> m, double v) => Padding(
-  padding: const EdgeInsets.only(top: 6),
-  child: Text(m[v.toInt()], style: monoLabel()),
-);
+Widget _month(List<String> m, double v) {
+  final i = v.round();
+  if ((v - i).abs() > .01 || i < 0 || i >= m.length) {
+    return const SizedBox.shrink();
+  }
+  return Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Text(m[i], style: monoLabel()),
+  );
+}
 
 /// Colores de las ramas comparadas (la principal es violeta).
 const branchColors = [RamasColors.green, RamasColors.inkSoft];
@@ -320,11 +326,18 @@ class ScenarioBars extends StatelessWidget {
     return Grow(
       builder: (t) => LayoutBuilder(
         builder: (context, box) {
-          // Rango con aire para la etiqueta del monto a cada lado.
+          // Reserva espacio real para las etiquetas de monto a ambos lados.
           final vs = [for (final (_, v) in items) v.toDouble()];
-          final lo = math.min(0, vs.reduce(math.min)) * 1.7 - 1;
-          final hi = math.max(0, vs.reduce(math.max)) * 1.4 + 1;
-          final w = box.maxWidth, x0 = w * (0 - lo) / (hi - lo);
+          final posMax = math.max(0.0, vs.reduce(math.max));
+          final negMin = math.min(0.0, vs.reduce(math.min));
+          const labelPad = 76.0;
+          final leftPad = negMin < 0 ? labelPad : 0.0;
+          final rightPad = posMax > 0 ? labelPad : 0.0;
+          final span = math.max(1.0, posMax - negMin);
+          final avail = math.max(40.0, box.maxWidth - leftPad - rightPad);
+          final scale = avail / span;
+          final w = box.maxWidth;
+          final x0 = leftPad + (-negMin) * scale;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -336,8 +349,8 @@ class ScenarioBars extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned(
-                        left: v >= 0 ? x0 : x0 - v.abs() * t / (hi - lo) * w,
-                        width: v.abs() * t / (hi - lo) * w,
+                        left: v >= 0 ? x0 : x0 - v.abs() * t * scale,
+                        width: v.abs() * t * scale,
                         top: 0,
                         bottom: 0,
                         child: DecoratedBox(
@@ -350,11 +363,9 @@ class ScenarioBars extends StatelessWidget {
                         ),
                       ),
                       Positioned(
-                        left: v >= 0
-                            ? x0 + v.abs() * t / (hi - lo) * w + 8
-                            : null,
+                        left: v >= 0 ? x0 + v.abs() * t * scale + 8 : null,
                         right: v < 0
-                            ? w - (x0 - v.abs() * t / (hi - lo) * w) + 8
+                            ? w - (x0 - v.abs() * t * scale) + 8
                             : null,
                         top: 3,
                         child: Text(
@@ -618,6 +629,322 @@ class _MoneyDonutState extends State<MoneyDonut> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Paso "lindo" para el eje: 10, 20, 25, 50, 100, 200…
+double _niceStep(double range) {
+  if (range <= 0) return 10;
+  final raw = range / 4;
+  final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+  for (final m in const [1.0, 2.0, 2.5, 5.0, 10.0]) {
+    if (raw <= m * mag) return m * mag;
+  }
+  return 10 * mag;
+}
+
+/// Ancho reservado a la izquierda: [PlanImpactChart] y [RateStrip] lo comparten
+/// para que los meses queden alineados en columna.
+const _leftReserved = 56.0;
+
+/// "Qué habría pasado": la diferencia acumulada frente a lo que hiciste.
+/// El cero es "lo que hiciste"; violeta = el plan suma, coral = resta. Los puntos
+/// marcan los meses en que el plan movió plata. [others]: otras ramas
+/// comparadas (nombre, diferencia acumulada, color).
+class PlanImpactChart extends StatelessWidget {
+  const PlanImpactChart(this.r, {super.key, this.others = const []});
+  final PlanResult r;
+  final List<(String, List<num>, Color)> others;
+
+  List<double> get _all => [
+    0,
+    for (final v in r.diff) v.toDouble(),
+    for (final o in others)
+      for (final v in o.$2) v.toDouble(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final lo = _all.reduce(math.min), hi = _all.reduce(math.max);
+    final step = _niceStep(math.max(hi - lo, 20));
+    final minY = (lo / step).floor() * step;
+    final maxY = math.max((hi / step).ceil() * step, minY + step);
+    final ended = r.diff.isEmpty ? 0 : r.diff.last;
+    final lineColor = ended < 0 ? RamasColors.coral : RamasColors.violet;
+    final acted = {
+      for (var i = 0; i < r.steps.length; i++)
+        if (r.steps[i].action != null) i,
+    };
+
+    LineChartBarData bar(List<num> v, Color c, double t, {bool main = false}) =>
+        LineChartBarData(
+          spots: [
+            for (var i = 0; i < v.length; i++)
+              FlSpot(i.toDouble(), v[i].toDouble() * t),
+          ],
+          color: c,
+          barWidth: main ? 3 : 2,
+          isCurved: false,
+          dashArray: main ? null : const [6, 4],
+          belowBarData: main
+              ? BarAreaData(
+                  show: true,
+                  applyCutOffY: true,
+                  cutOffY: 0,
+                  color: RamasColors.violet.withValues(alpha: .12),
+                )
+              : BarAreaData(show: false),
+          aboveBarData: main
+              ? BarAreaData(
+                  show: true,
+                  applyCutOffY: true,
+                  cutOffY: 0,
+                  color: RamasColors.coral.withValues(alpha: .12),
+                )
+              : BarAreaData(show: false),
+          dotData: FlDotData(
+            show: main,
+            checkToShowDot: (s, _) =>
+                acted.contains(s.x.toInt()) || s.x == v.length - 1,
+            getDotPainter: (s, _, _, _) => FlDotCirclePainter(
+              radius: s.x == v.length - 1 ? 5.5 : 4,
+              color: acted.contains(s.x.toInt()) ? c : RamasColors.cream,
+              strokeColor: s.x == v.length - 1 ? RamasColors.cream : c,
+              strokeWidth: 2,
+            ),
+          ),
+        );
+
+    return Grow(
+      builder: (t) => AspectRatio(
+        aspectRatio: 1.6,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 16, top: 8),
+          child: LineChart(
+            duration: Duration.zero,
+            LineChartData(
+              minX: -0.5,
+              maxX: r.months.length - 0.5,
+              minY: minY,
+              maxY: maxY,
+              borderData: FlBorderData(show: false),
+              gridData: FlGridData(
+                drawVerticalLine: false,
+                horizontalInterval: step,
+                getDrawingHorizontalLine: (v) => FlLine(
+                  color: v == 0 ? RamasColors.ochre : RamasColors.border,
+                  strokeWidth: v == 0 ? 1.5 : 1,
+                  dashArray: v == 0 ? const [5, 4] : null,
+                ),
+              ),
+              extraLinesData: ExtraLinesData(
+                horizontalLines: [
+                  HorizontalLine(
+                    y: 0,
+                    color: Colors.transparent,
+                    label: HorizontalLineLabel(
+                      show: true,
+                      alignment: ended >= 0
+                          ? Alignment.bottomRight
+                          : Alignment.topRight,
+                      padding: const EdgeInsets.only(
+                        right: 4,
+                        top: 4,
+                        bottom: 4,
+                      ),
+                      style: monoLabel(color: RamasColors.ochre, size: 11),
+                      labelResolver: (_) => r.baselineLabel.toUpperCase(),
+                    ),
+                  ),
+                ],
+              ),
+              titlesData: FlTitlesData(
+                topTitles: _noTitles,
+                rightTitles: _noTitles,
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: _leftReserved,
+                    interval: step,
+                    getTitlesWidget: (v, _) => Text(
+                      v == 0 ? '0' : money(v, signed: true),
+                      style: monoLabel(size: 11),
+                    ),
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    interval: 1,
+                    reservedSize: 26,
+                    getTitlesWidget: (v, _) => _month(r.months, v),
+                  ),
+                ),
+              ),
+              lineBarsData: [
+                bar(r.diff, lineColor, t, main: true),
+                for (final o in others) bar(o.$2, o.$3, t),
+              ],
+              lineTouchData: LineTouchData(
+                touchTooltipData: LineTouchTooltipData(
+                  getTooltipColor: (_) => RamasColors.ink,
+                  tooltipBorderRadius: BorderRadius.circular(14),
+                  tooltipPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  maxContentWidth: 240,
+                  fitInsideHorizontally: true,
+                  fitInsideVertically: true,
+                  getTooltipItems: (spots) => [
+                    for (final s in spots)
+                      s.barIndex == 0 ? _tip(s.spotIndex) : null,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  LineTooltipItem _tip(int i) {
+    final step = i < r.steps.length ? r.steps[i] : null;
+    final acc = r.diff[i];
+    String pct(num p) => p == 0
+        ? ''
+        : ' (${p > 0 ? '+' : '−'}${p.abs().toStringAsFixed(p.abs() < 10 ? 1 : 0).replaceAll('.', ',')} %)';
+    return LineTooltipItem(
+      '${r.months[i].toUpperCase()}\n',
+      _tipStyle.copyWith(fontWeight: FontWeight.w700),
+      textAlign: TextAlign.left,
+      children: [
+        if (step != null) ...[
+          TextSpan(
+            text: 'Dólar ${ars(step.rateClose)}${pct(step.rateChangePct)}\n',
+            style: _tipStyle,
+          ),
+          TextSpan(
+            text: '${step.action ?? 'Tu plan no movió plata'}\n',
+            style: _tipStyle.copyWith(color: RamasColors.violetSoft),
+          ),
+          TextSpan(
+            text: 'Ese mes ${money(step.delta, signed: true)}\n',
+            style: _tipStyle,
+          ),
+        ],
+        TextSpan(
+          text: 'Acumulado ${money(acc, signed: true)}',
+          style: _tipStyle.copyWith(
+            color: acc < 0 ? RamasColors.coral : RamasColors.lime,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cotización del dólar mes a mes, alineada con [PlanImpactChart]: valor al
+/// cierre y si subió o bajó. Así se ve que el plan gana cuando el dólar sube.
+class RateStrip extends StatelessWidget {
+  const RateStrip(this.r, {super.key});
+  final PlanResult r;
+
+  @override
+  Widget build(BuildContext context) {
+    final rates = r.rates.isNotEmpty
+        ? r.rates
+        : [for (final s in r.steps) s.rateClose];
+    if (rates.length != r.months.length) return const SizedBox.shrink();
+    return Semantics(
+      label:
+          'Cotización del dólar: ${[for (var i = 0; i < rates.length; i++) '${r.months[i]} ${ars(rates[i])}'].join(', ')}.',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Row(
+            children: [
+              SizedBox(
+                width: _leftReserved,
+                child: Text('DÓLAR', style: monoLabel(size: 11)),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // Cada valor va centrado en su columna, exactamente bajo su mes.
+                    final cellWidth = box.maxWidth / rates.length;
+                    final size = cellWidth >= 56 ? 12.5 : 11.0;
+                    return Row(
+                      children: [
+                        for (var i = 0; i < rates.length; i++)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _RateCell(
+                                  rate: rates[i],
+                                  size: size,
+                                  change: i == 0
+                                      ? 0
+                                      : (rates[i] / rates[i - 1] - 1) * 100,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RateCell extends StatelessWidget {
+  const _RateCell({required this.rate, required this.change, this.size = 12.5});
+  final num rate;
+  final num change;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = change > .5, down = change < -.5;
+    final color = up
+        ? RamasColors.green
+        : down
+        ? RamasColors.coralDeep
+        : RamasColors.inkSoft;
+    return Column(
+      children: [
+        Text(
+          dots(rate),
+          maxLines: 1,
+          style: sans(size, w: FontWeight.w700, ls: -.02),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (up || down)
+              Icon(
+                up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                size: 11,
+                color: color,
+              ),
+            Text(
+              up || down ? '${change.abs().round()} %' : '—',
+              style: sans(size - 1.5, w: FontWeight.w600, color: color),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

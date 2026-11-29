@@ -1,5 +1,6 @@
 import '../core/money.dart';
 import 'models.dart';
+import 'money_parse.dart';
 
 /// Una opción para el objetivo: nombre, cómo funciona en números y la regla.
 typedef GoalOption = (String name, String detail, PlanRule rule);
@@ -113,6 +114,12 @@ ParsedGoal? parseGoalText(String raw) {
     if (yMatch != null) {
       final y = int.tryParse(yMatch.group(1)!);
       if (y != null) months = (y * 12).clamp(3, 24);
+    } else if (s.contains('ano y medio')) {
+      months = 18;
+    } else if (RegExp(r'\b(un|uno)\s+ano\b').hasMatch(s)) {
+      months = 12;
+    } else if (RegExp(r'\bdos\s+anos\b').hasMatch(s)) {
+      months = 24;
     } else if (s.contains('medio ano')) {
       months = 6;
     }
@@ -124,20 +131,20 @@ ParsedGoal? parseGoalText(String raw) {
       .replaceAll(RegExp(r'\d+\s*anos?\b'), ' ');
 
   int? amount;
-  final amtMatch =
-      RegExp(r'(?:us\$|\$|usd|dolares?)\s*([\d.]+)').firstMatch(noTime) ??
-      RegExp(r'([\d.]+)\s*(?:usd|dolares?)\b').firstMatch(noTime) ??
-      RegExp(r'\b(\d[\d.]{2,})\b').firstMatch(noTime);
-  if (amtMatch != null) {
-    final digits = amtMatch.group(1)!.replaceAll('.', '');
-    final rawAmt = int.tryParse(digits);
-    if (rawAmt != null && rawAmt >= 100) {
-      amount = ((rawAmt / 250).round() * 250).clamp(500, 10000);
-    }
+  // Pesos ("$2.000.000", "50 lucas", "2 palos") se convierten a US$ al cambio
+  // de hoy; un número suelto se toma en dólares.
+  final bare = RegExp(r'\b(\d[\d.]{2,})\b').firstMatch(noTime);
+  final usd =
+      parseUsd(noTime) ??
+      (bare == null
+          ? null
+          : double.tryParse(bare.group(1)!.replaceAll('.', '')));
+  if (usd != null && usd >= 100) {
+    amount = ((usd / 250).round() * 250).clamp(500, 10000).toInt();
   }
 
   final goal =
-      (s.contains('dolar') || s.contains('proteg') || s.contains('devalua'))
+      (s.contains('proteg') || s.contains('devalua') || s.contains('inflacion'))
       ? 'Protegerme del dólar'
       : (s.contains('emergencia') || s.contains('colchon'))
       ? 'Fondo de emergencia'

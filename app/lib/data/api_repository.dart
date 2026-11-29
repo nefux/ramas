@@ -600,5 +600,28 @@ PlanResult planResultFromJson(Map<String, dynamic> j) {
     baselineLabel: text(j['baseline_label'], 'Lo que hiciste'),
     dataSource: text(j['data_source'], 'Cuenta de ejemplo · jun–nov'),
     rateSource: text(j['rate_source'], 'Dólar MEP · jun–nov'),
+    rates: nums(j['rates']),
+    steps: [
+      for (final m in _list(j['detail']))
+        PlanStep(
+          month: '${m['month'] ?? ''}',
+          rate: _num(m['rate']),
+          rateClose: _num(m['rate_close'], _num(m['rate'])),
+          rateChangePct: _num(m['rate_change_pct']),
+          action: m['action'] is String && (m['action'] as String).isNotEmpty
+              ? m['action'] as String
+              : null,
+          usdMoved: _num(m['usd_moved']),
+          delta: _num(m['delta']),
+          note: '${m['note'] ?? ''}',
+        ),
+    ],
+    summary: text(j['summary'], ''),
+    insights: [
+      for (final i in (j['insights'] as List? ?? const []))
+        if ('$i'.trim().isNotEmpty) '$i'.trim(),
+    ],
+    usdMoved: _num(j['usd_moved']),
+    activeMonths: _num(j['active_months']).toInt(),
   );
 }

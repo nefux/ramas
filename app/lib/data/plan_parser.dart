@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'money_parse.dart';
 
 /// Los 4 ejemplos que entiende el intérprete de respaldo.
 const planExamples = [
@@ -28,7 +29,10 @@ PlanRule? parsePlan(String text) {
           ? 35
           : null);
   final days = find(r'(\d{1,3})\s*d[ií]as?');
-  final usd = find(r'\$\s*(\d[\d.]*)');
+  // Monto en US$ (si lo dijo en pesos, convertido con la cotización de hoy).
+  final rawUsd = parseUsd(t);
+  // Montos al paso del editor (US$10), como el backend: $50.000 → US$40.
+  final usd = rawUsd == null ? null : (rawUsd / 10).round() * 10;
   final bigNumber = find(r'(?<![\$\d.])(\d{1,3}(?:\.\d{3})+|\d{4,})');
   final dollar = RegExp(r'd[oó]lar').hasMatch(t);
   final drops = RegExp(r'baja|debajo|menos de|cae').hasMatch(t);
@@ -50,7 +54,7 @@ PlanRule? parsePlan(String text) {
     return PlanRule(
       kind: RuleKind.saveGoal,
       value: (pct ?? 20).clamp(5, 80),
-      goal: usd.clamp(100, 50000),
+      goal: ((rawUsd! / 250).round() * 250).clamp(500, 50000),
     );
   }
   if (buys && monthly && usd != null) {

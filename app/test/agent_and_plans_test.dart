@@ -30,27 +30,29 @@ class _RichNotUnderstoodRepo extends DemoRepository {
   }
 
   @override
-  Future<GoalInterpretResult> interpretGoal(String text) async =>
-      const GoalInterpretResult(
-        understood: true,
-        goalLabel: 'Viaje al sur',
-        amountUsd: 3500,
-        months: 14,
-        summary: 'Con tus cobros podés separar US\$250 por mes para llegar tranquilo.',
-        usedAi: true,
-        options: [
-          GoalOptionModel(
-            name: 'Ahorro escalonado IA',
-            detail: 'Separás el 25 % de cada cobro hasta juntar US\$3.500.',
-            rule: PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 3500),
-          ),
-          GoalOptionModel(
-            name: 'Compra mensual fija',
-            detail: 'Comprás US\$250 por mes.',
-            rule: PlanRule(kind: RuleKind.buyMonthly, value: 250),
-          ),
-        ],
-      );
+  Future<GoalInterpretResult> interpretGoal(
+    String text,
+  ) async => const GoalInterpretResult(
+    understood: true,
+    goalLabel: 'Viaje al sur',
+    amountUsd: 3500,
+    months: 14,
+    summary:
+        'Con tus cobros podés separar US\$250 por mes para llegar tranquilo.',
+    usedAi: true,
+    options: [
+      GoalOptionModel(
+        name: 'Ahorro escalonado IA',
+        detail: 'Separás el 25 % de cada cobro hasta juntar US\$3.500.',
+        rule: PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 3500),
+      ),
+      GoalOptionModel(
+        name: 'Compra mensual fija',
+        detail: 'Comprás US\$250 por mes.',
+        rule: PlanRule(kind: RuleKind.buyMonthly, value: 250),
+      ),
+    ],
+  );
 }
 
 void main() {
@@ -75,7 +77,7 @@ void main() {
     await t.pumpAndSettle();
 
     // En modo demo (no-Belo) el botón del asistente también está visible.
-    final chatBtn = find.byTooltip('Preguntarle a mi agente');
+    final chatBtn = find.byKey(const ValueKey('agent-bubble'));
     expect(chatBtn, findsOneWidget);
     await t.tap(chatBtn);
     await t.pumpAndSettle();
@@ -118,7 +120,9 @@ void main() {
 
       expect(find.text('No entendí tu plan'), findsOneWidget);
       expect(
-        find.text('¿Qué porcentaje o monto fijo querés guardar cada vez que cobrás?'),
+        find.text(
+          '¿Qué porcentaje o monto fijo querés guardar cada vez que cobrás?',
+        ),
         findsOneWidget,
       );
       expect(find.text('Falta ajustar tu idea'), findsOneWidget);
@@ -145,42 +149,45 @@ void main() {
     },
   );
 
-  testWidgets('objetivo permite Interpretar con IA y aplica opciones sugeridas', (
-    t,
-  ) async {
-    phone(t);
-    await t.pumpWidget(
-      ProviderScope(
-        overrides: [
-          repositoryProvider.overrideWithValue(_RichNotUnderstoodRepo()),
-        ],
-        child: const RamasApp(),
-      ),
-    );
-    router.go('/plan/objetivo');
-    await t.pumpAndSettle();
+  testWidgets(
+    'objetivo permite Interpretar con IA y aplica opciones sugeridas',
+    (t) async {
+      phone(t);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositoryProvider.overrideWithValue(_RichNotUnderstoodRepo()),
+          ],
+          child: const RamasApp(),
+        ),
+      );
+      router.go('/plan/objetivo');
+      await t.pumpAndSettle();
 
-    await t.enterText(
-      find.byType(TextField),
-      'Quiero viajar al sur el año que viene',
-    );
-    await t.pumpAndSettle();
+      await t.enterText(
+        find.byType(TextField),
+        'Quiero viajar al sur el año que viene',
+      );
+      await t.pumpAndSettle();
 
-    await t.tap(find.text('Interpretar con IA'));
-    await t.pumpAndSettle();
+      await t.tap(find.text('Interpretar con IA'));
+      await t.pumpAndSettle();
 
-    expect(
-      find.text('Con tus cobros podés separar US\$250 por mes para llegar tranquilo.'),
-      findsOneWidget,
-    );
-    expect(find.text('US\$3.500'), findsOneWidget);
-    expect(find.text('14 meses'), findsOneWidget);
-    await t.dragUntilVisible(
-      find.text('Ahorro escalonado IA'),
-      find.byType(ListView).first,
-      const Offset(0, -200),
-    );
-    expect(find.text('Ahorro escalonado IA'), findsOneWidget);
-    expect(t.takeException(), isNull);
-  });
+      expect(
+        find.text(
+          'Con tus cobros podés separar US\$250 por mes para llegar tranquilo.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('US\$3.500'), findsOneWidget);
+      expect(find.text('14 meses'), findsOneWidget);
+      await t.dragUntilVisible(
+        find.text('Ahorro escalonado IA'),
+        find.byType(ListView).first,
+        const Offset(0, -200),
+      );
+      expect(find.text('Ahorro escalonado IA'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 }

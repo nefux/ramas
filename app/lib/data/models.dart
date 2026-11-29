@@ -282,6 +282,38 @@ class HistoryItem {
 }
 
 /// Resultado de probar un plan sobre los últimos 6 meses (cifras calculadas en el backend).
+/// Un mes de la simulación: cotización, qué hizo el plan y cómo le fue.
+class PlanStep {
+  const PlanStep({
+    required this.month,
+    required this.rate,
+    required this.rateClose,
+    required this.rateChangePct,
+    this.action,
+    this.usdMoved = 0,
+    this.delta = 0,
+    this.note = '',
+  });
+
+  final String month;
+
+  /// Cotización con la que operó el plan y al cierre del mes (pesos por dólar).
+  final num rate, rateClose;
+
+  /// Cambio del dólar al cierre frente al mes anterior (%).
+  final num rateChangePct;
+
+  /// Qué hizo el plan ese mes (null = no movió plata).
+  final String? action;
+  final num usdMoved;
+
+  /// Cuánto sumó o restó ese mes frente a "lo que hiciste".
+  final num delta;
+
+  /// La explicación en simple.
+  final String note;
+}
+
 class PlanResult {
   const PlanResult({
     required this.months,
@@ -291,11 +323,33 @@ class PlanResult {
     this.baselineLabel = 'Lo que hiciste',
     this.dataSource = 'Cuenta de ejemplo · jun–nov',
     this.rateSource = 'Dólar MEP · jun–nov',
+    this.rates = const [],
+    this.steps = const [],
+    this.summary = '',
+    this.insights = const [],
+    this.usdMoved = 0,
+    this.activeMonths = 0,
   });
   final List<String> months;
   final List<num> hecho, conPlan;
   final List<(String, num)> scenarios;
   final String baselineLabel, dataSource, rateSource;
+
+  /// Cotización del dólar al cierre de cada mes (pesos por dólar).
+  final List<num> rates;
+
+  /// Qué pasó cada mes (puede venir vacío si el servidor es viejo).
+  final List<PlanStep> steps;
+
+  /// Una o dos frases con el resultado y el porqué.
+  final String summary;
+
+  /// Por qué ganó o perdió, y qué tener en cuenta.
+  final List<String> insights;
+
+  /// US$ que movió el plan y en cuántos meses actuó.
+  final num usdMoved;
+  final int activeMonths;
   List<num> get diff => [
     for (var i = 0; i < months.length; i++) conPlan[i] - hecho[i],
   ];

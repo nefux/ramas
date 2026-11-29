@@ -40,8 +40,11 @@ void main() {
       final b = await repo.testPlan(
         const PlanRule(kind: RuleKind.savePct, value: 60),
       );
-      expect(a.ganancia, 184);
+      // Con la cotización real de cada mes (simulation.dart).
+      expect(a.ganancia, 75);
       expect(b.ganancia, greaterThan(a.ganancia));
+      expect(a.steps, hasLength(6));
+      expect(a.summary, contains('US\$75 más'));
     });
 
     test(

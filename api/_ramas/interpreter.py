@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from .config import Settings, get_settings
-from .money import dots, money
+from .money import ars, dots, money
 from .schemas import (
     GoalInterpretResponse,
     GoalOptionSchema,
@@ -17,6 +17,7 @@ from .schemas import (
     PlanRule,
     RuleKind,
 )
+from .simulator import rate_context, rate_warnings
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ _GOAL_PRESETS: tuple[tuple[str, str, int, int], ...] = (
     (r"moto|scooter", "Comprar moto", 3000, 12),
     (r"mudanz|depto|departamento|alquiler|casa|terreno", "Mudanza y hogar", 2500, 10),
     (r"compu|notebook|macbook|pc|celular|iphone|tecnolog", "Equipamiento y tecnología", 1500, 6),
-    (r"d[oó]lar|inflaci[oó]n|proteg|resguard|cubrir", "Protegerme del dólar", 2000, 8),
+    (r"inflaci[oó]n|proteg|resguard|cubrir|devalu", "Protegerme del dólar", 2000, 8),
     (r"estudi|m[aá]ster|posgrado|curso|facultad", "Estudios y formación", 2000, 10),
     (r"casamiento|boda|fiesta|cumple", "Evento especial", 3000, 12),
 )
@@ -151,33 +152,58 @@ def normalize_rule(rule: PlanRule) -> PlanRule:
     )
 
 
-def _extract_usd_amount(text_low: str) -> float | None:
-    """Extrae montos en USD incluyendo expresiones coloquiales ('3 lucas verdes')."""
-    lucas = re.search(
-        r"(\d+(?:[.,]\d+)?)\s*(?:lucas(?:\s+verdes)?|mil\s+(?:d[oó]lares|usd|verdes)|k\s*(?:usd|d[oó]lares)?)",
-        text_low,
+def _num_ar(raw: str) -> float | None:
+    """'100.000' → 100000 · '1,5' → 1.5 · '2.5' (decimal) → 2.5."""
+    raw = raw.strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+        raw = raw.replace(".", "")
+    raw = raw.replace(",", ".")
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+_N = r"(\d+(?:[.,]\d+)*)"
+
+
+def parse_money(text_low: str) -> tuple[float, str] | None:
+    """Monto y moneda ("USD" o "ARS") con expresiones argentinas.
+
+    - Dólares: "US$300", "3 lucas verdes" (miles de US$), "500 dólares", "1,5k usd".
+    - Pesos: "$2.000.000" ("$" solo = pesos en Argentina), "50 lucas" (miles de $),
+      "2 palos" / "3 millones" (millones de $), "100 mil pesos".
+    - Sin moneda: se toma en dólares (la app trabaja en US$).
+    """
+    t = text_low.replace("u$s", "us$").replace("u$d", "us$")
+    checks: tuple[tuple[str, float, str], ...] = (
+        (_N + r"\s*(?:lucas|mil)\s+verdes", 1000, "USD"),
+        (_N + r"\s*(?:mil|k)\s*(?:de\s+)?(?:d[oó]lares|usd|usdt|usdc|us\$)", 1000, "USD"),
+        (_N + r"\s*(?:millones?|palos?)\s+(?:de\s+)?(?:d[oó]lares|usd|verdes)", 1_000_000, "USD"),
+        (_N + r"\s*(?:millones?|palos?)(?:\s+de\s+pesos)?", 1_000_000, "ARS"),
+        (_N + r"\s*(?:lucas|mil\s+pesos)", 1000, "ARS"),
+        (r"(?:us\$|usd)\s*" + _N, 1, "USD"),
+        (r"(?<![a-z])\$\s*" + _N, 1, "ARS"),
+        (_N + r"\s*(?:d[oó]lares|usd|usdt|usdc|verdes)", 1, "USD"),
+        (_N + r"\s*(?:pesos|ars)\b", 1, "ARS"),
+        (_N + r"\s*(?:mil|k)\b", 1000, "USD"),
     )
-    if lucas:
-        try:
-            return float(lucas.group(1).replace(",", ".")) * 1000.0
-        except ValueError:
-            pass
-
-    dollar_sign = re.search(r"(?:us)?\$\s*(\d[\d.]*)", text_low)
-    if dollar_sign:
-        try:
-            return float(dollar_sign.group(1).replace(".", ""))
-        except ValueError:
-            pass
-
-    named_usd = re.search(r"(\d[\d.]*)\s*(?:d[oó]lares|usd|usdt|usdc|verdes)", text_low)
-    if named_usd:
-        try:
-            return float(named_usd.group(1).replace(".", ""))
-        except ValueError:
-            pass
-
+    for pattern, mult, ccy in checks:
+        m = re.search(pattern, t)
+        if m:
+            val = _num_ar(m.group(1))
+            if val is not None:
+                return val * mult, ccy
     return None
+
+
+def _extract_usd_amount(text_low: str) -> float | None:
+    """Monto en US$: si vino en pesos, se convierte con la cotización de hoy."""
+    parsed = parse_money(text_low)
+    if parsed is None:
+        return None
+    amount, ccy = parsed
+    return amount if ccy == "USD" else amount / rate_context()["today"]
 
 
 _FRACTIONS = (
@@ -317,10 +343,15 @@ def _build_understood_response(
     warnings: list[str] = []
     if norm.warning:
         warnings.append(norm.warning)
+    # Primero lo que asumió la IA; después los avisos según la cotización real
+    # (umbrales que nunca se cumplen, equivalencias en pesos…).
     for w in extra_warnings or []:
         cleaned = str(w).strip()
         if cleaned and cleaned not in warnings:
             warnings.append(cleaned)
+    for w in rate_warnings(norm):
+        if w not in warnings:
+            warnings.append(w)
     return InterpretResponse(
         understood=True,
         rule=norm,
@@ -380,9 +411,17 @@ async def interpret_with_deepseek(
         if context and context.strip()
         else text.strip()
     )
+    ctx = rate_context()
+    rates_note = (
+        f"Datos del mercado: hoy 1 dólar = ${ctx['today']:.0f} ARS; en los últimos 6 meses el dólar MEP "
+        f"estuvo entre ${ctx['low']:.0f} y ${ctx['high']:.0f} (promedio ${ctx['avg']:.0f}). "
+        "El usuario cobra unos US$1.200 por mes (llegan en pesos) y gasta unos US$840. "
+        "Usá estos datos: si un umbral de cotización nunca se habría cumplido o se cumple siempre, "
+        "decilo en 'warnings'; si el usuario da montos en pesos, convertilos a USD con la cotización de hoy."
+    )
     parsed = await _post_deepseek_json(
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPT + "\n" + rates_note},
             {"role": "user", "content": user_content},
         ],
         settings=settings,
@@ -645,8 +684,14 @@ def parse_goal_fallback(
         months = float(m_months.group(1))
     else:
         m_years = re.search(r"(\d{1,2})\s*a[ñn]os?", t)
-        if m_years:
+        words = {"un": 1, "uno": 1, "dos": 2, "tres": 3}
+        m_word = re.search(r"\b(un|uno|dos|tres)\s+a[ñn]os?\b", t)
+        if "año y medio" in t or "ano y medio" in t:
+            months = 18.0
+        elif m_years:
             months = float(m_years.group(1)) * 12.0
+        elif m_word:
+            months = words[m_word.group(1)] * 12.0
         elif "medio año" in t or "6 meses" in t:
             months = 6.0
 
@@ -683,7 +728,7 @@ def parse_goal_fallback(
     final_months = months if months is not None else preset_months
     third_kind = "buy_on_rate" if re.search(r"d[oó]lar|barato|proteg|baj|cotiz", t) else "save_pct"
 
-    return _finalize_goal_response(
+    res = _finalize_goal_response(
         understood=True,
         goal_label=goal_label,
         raw_amount=final_amount,
@@ -692,6 +737,14 @@ def parse_goal_fallback(
         third_kind=third_kind,
         used_ai=False,
     )
+    # Si lo dijo en pesos, contar cómo se interpretó (al cambio de hoy).
+    money_in = parse_money(t)
+    if money_in is not None and money_in[1] == "ARS":
+        res.summary = (
+            f"Tomé {ars(round(money_in[0]))} como pesos: son unos {money(round(money_in[0] / rate_context()['today']))} "
+            f"al cambio de hoy ({ars(rate_context()['today'])}). {res.summary}"
+        )
+    return res
 
 
 async def interpret_goal(

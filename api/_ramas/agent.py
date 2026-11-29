@@ -37,6 +37,8 @@ from .engine import (
     utc_now,
 )
 from .money import ars, dots, money
+from .simulator import simulate_plan
+from .interpreter import parse_plan_fallback
 from .schemas import PlanRule, Proposal, RuleKind
 
 logger = logging.getLogger(__name__)
@@ -381,6 +383,13 @@ def _build_actions_and_suggestions(
             "navigate",
             {"path": "/aprobar"},
         )
+
+    if any(w in text for w in ("habría pasado", "habria pasado", "hubiera pasado", "qué pasaría", "que pasaria", "si hubiera", "si guardaba", "si compraba")):
+        from .interpreter import parse_plan_fallback as _ppf
+
+        guessed = _ppf(question)
+        if guessed is not None:
+            add_action("Ver la simulación completa", "simulate_rule", {"rule": guessed.canonical_dict()})
 
     if any(w in text for w in ("paus", "reanud", "frenar", "detener")):
         add_action("Ir a mis planes", "navigate", {"path": "/planes"})
@@ -817,6 +826,14 @@ class BeloAgent:
                 "Ramas lee tus saldos, bóvedas y movimientos, y solo ejecuta swaps cuando aprobás una propuesta."
             )
             return (f"No pude usar el asistente IA ({error_hint}), pero {body}" if error_hint else body), traces
+
+        # 1b) "¿Qué hubiera pasado si…?": interpreta el plan y lo simula con el dólar real.
+        if any(w in q for w in ("habría pasado", "habria pasado", "hubiera pasado", "qué pasaría", "que pasaria", "cómo me habría ido", "como me habria ido", "si hubiera", "si guardaba", "si compraba")):
+            sim_rule = parse_plan_fallback(question)
+            if sim_rule is not None:
+                sim = simulate_plan(sim_rule)
+                why = f" {sim.insights[0]}" if sim.insights and sim.active_months else ""
+                return _reply(f"Probé **{sim_rule.title}** con tus últimos 6 meses. {sim.summary}{why}")
 
         # 2) Preguntas de plata: se responde lo que se preguntó (no un volcado genérico).
         rate = float(account_summary.get("rate", 1280) or 1280)

@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
+import '../../data/simulation.dart';
 import '../../data/plan_parser.dart' show planExamples;
 import '../../state/providers.dart';
 import '../components/agent_sheet.dart';
@@ -167,9 +168,15 @@ class RuleEditor extends StatelessWidget {
       ),
     };
     final limitWarning = rule.warning;
+    // Según la cotización real, recalculado en vivo al mover los controles
+    // (el aviso de límite ya tiene su propio recuadro abajo).
+    final live = [
+      for (final w in rateWarnings(rule))
+        if (!w.contains('tu límite')) w,
+    ];
     final extraWarnings = [
       for (final w in warnings)
-        if (w.trim().isNotEmpty && w != limitWarning) w,
+        if (w.trim().isNotEmpty && w != limitWarning && !live.contains(w)) w,
     ];
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
@@ -234,6 +241,7 @@ class RuleEditor extends StatelessWidget {
           shown: fmt(rule.value),
           onChanged: (v) => onChanged(rule.copyWith(value: v.round())),
         ),
+        _RateContext(rule, live),
         if (rule.kind == RuleKind.saveGoal)
           _SliderField(
             label: 'Meta',
@@ -727,4 +735,69 @@ class _RamaState extends State<PlanRamaScreen> {
     ),
     body: RuleEditor(_rule, onChanged: (r) => setState(() => _rule = r)),
   );
+}
+
+/// "Con el dólar real": rango de la cotización (para umbrales) y lo que
+/// significa el plan en pesos o frente a lo que te sobra. Se recalcula en vivo.
+class _RateContext extends StatelessWidget {
+  const _RateContext(this.rule, this.lines);
+  final PlanRule rule;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final threshold =
+        rule.kind == RuleKind.buyOnRate || rule.kind == RuleKind.convertOnRate;
+    if (!threshold && lines.isEmpty) return const SizedBox.shrink();
+    final alert = lines.any(
+      (l) =>
+          l.contains('nunca') ||
+          l.contains('Ojo') ||
+          l.contains('más de lo que te sobra'),
+    );
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      alignment: Alignment.topCenter,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: alert ? RamasColors.amberSoft : RamasColors.violetSoft,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: alert ? RamasColors.amber : Colors.transparent,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Row(
+              spacing: 6,
+              children: [
+                Icon(
+                  Icons.currency_exchange_rounded,
+                  size: 16,
+                  color: alert ? const Color(0xFF8A5A00) : RamasColors.violet,
+                ),
+                Text(
+                  'CON EL DÓLAR REAL',
+                  style: monoLabel(
+                    color: alert ? const Color(0xFF8A5A00) : RamasColors.violet,
+                  ),
+                ),
+              ],
+            ),
+            if (threshold)
+              Text(
+                'Hoy ${ars(RatesHistory.today)} · en los últimos 6 meses estuvo entre '
+                '${ars(RatesHistory.min6)} y ${ars(RatesHistory.max6)}.',
+                style: sans(13.5, w: FontWeight.w600, height: 1.4),
+              ),
+            for (final l in lines) Text(l, style: sans(13.5, height: 1.4)),
+          ],
+        ),
+      ),
+    );
+  }
 }

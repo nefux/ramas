@@ -34,8 +34,11 @@ void main() {
     final r = await repo.testPlan(
       const PlanRule(kind: RuleKind.saveGoal, value: 25, goal: 600),
     );
-    expect(r.monthly.skip(2).every((d) => d == 0), isTrue);
-    expect(r.monthly.take(2).any((d) => d != 0), isTrue);
+    // Después de juntar la meta no compra más (lo ya guardado sigue al dólar).
+    expect(r.steps.take(2).every((s) => s.usdMoved == 300), isTrue);
+    expect(r.steps.skip(2).every((s) => s.usdMoved == 0), isTrue);
+    expect(r.usdMoved, 600);
+    expect(r.steps[2].action, contains('Meta cumplida'));
   });
 
   test('activar un plan guarda el anterior como rama pasada', () async {
@@ -272,7 +275,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        expect(find.text('Tus movimientos reales'), findsOneWidget);
+        expect(find.textContaining('Tus movimientos reales'), findsWidgets);
         expect(
           find.textContaining(
             'Extracto belo · jun–nov · Dólar MEP oficial · jun–nov.',
