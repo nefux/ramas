@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/money.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/app_error.dart';
+import '../../data/goal_parser.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../components/brand.dart';
@@ -13,157 +15,15 @@ import '../components/ramas_button.dart';
 import '../components/ramas_scaffold.dart';
 import '../components/states.dart';
 
+export '../../data/goal_parser.dart'
+    show GoalOption, ParsedGoal, goalOptions, parseGoalText;
+
 const _goals = [
   (Icons.shield_outlined, 'Fondo de emergencia'),
   (Icons.flight_takeoff_rounded, 'Un viaje'),
   (Icons.trending_up_rounded, 'Protegerme del dólar'),
   (Icons.flag_outlined, 'Algo grande'),
 ];
-
-/// Una opción para el objetivo: nombre, cómo funciona en números y la regla.
-typedef GoalOption = (String name, String detail, PlanRule rule);
-
-/// Arma 2 o 3 ramas para un objetivo con cuentas fijas sobre tu perfil (no con IA).
-/// Devuelve también un aviso si la meta no entra en lo que te sobra por mes.
-(List<GoalOption>, String?) goalOptions(
-  String goal,
-  num amount,
-  int months,
-  Profile p,
-) {
-  final perMonth = amount / months;
-  final buy = ((perMonth / 10).ceil() * 10).clamp(10, 1000);
-  final below = p.rate > 0 ? ((p.rate * .97) / 10).round() * 10 : 1250;
-  final buyMonths = (amount / buy).ceil();
-
-  if (!p.hasIncome) {
-    const pct = 20;
-    return (
-      [
-        (
-          'Págate primero hasta la meta',
-          'Guardás el $pct % de cada cobro que llegue hasta juntar ${money(amount)}.',
-          PlanRule(kind: RuleKind.saveGoal, value: pct, goal: amount),
-        ),
-        (
-          'Compra periódica',
-          'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
-          PlanRule(kind: RuleKind.buyMonthly, value: buy),
-        ),
-        goal == 'Protegerme del dólar'
-            ? (
-                'Comprar si el dólar baja',
-                'Solo comprás cuando baja de ${dots(below)}. Puede tardar más: compará antes de elegir.',
-                PlanRule(kind: RuleKind.buyOnRate, value: below),
-              )
-            : (
-                'Págate primero, sin tope',
-                'Guardás el $pct % de cada cobro y seguís después de la meta.',
-                const PlanRule(kind: RuleKind.savePct, value: pct),
-              ),
-      ],
-      null,
-    );
-  }
-
-  final pct = ((perMonth / p.income * 100 / 5).ceil() * 5).clamp(5, 80);
-  final saved = p.income * pct / 100;
-  final reachIn = saved > 0 ? (amount / saved).ceil() : months;
-  final options = <GoalOption>[
-    (
-      'Págate primero hasta la meta',
-      'Guardás el $pct % de cada cobro (${money(saved.round())}) y llegás en $reachIn meses.',
-      PlanRule(kind: RuleKind.saveGoal, value: pct, goal: amount),
-    ),
-    (
-      'Compra periódica',
-      'Comprás ${money(buy)} por mes, pase lo que pase con el dólar. Llegás en $buyMonths meses.',
-      PlanRule(kind: RuleKind.buyMonthly, value: buy),
-    ),
-    goal == 'Protegerme del dólar'
-        ? (
-            'Comprar si el dólar baja',
-            'Solo comprás cuando baja de 1.250. Puede tardar más: compará antes de elegir.',
-            const PlanRule(kind: RuleKind.buyOnRate, value: 1250),
-          )
-        : (
-            'Págate primero, sin tope',
-            'Guardás el $pct % de cada cobro y seguís después de la meta.',
-            PlanRule(kind: RuleKind.savePct, value: pct),
-          ),
-  ];
-  final spare = p.income - p.spend;
-  final warning = perMonth > spare
-      ? 'Para llegar en $months meses necesitás unos ${money(perMonth.round())} por mes y te '
-            'sobran unos ${money(spare.round())}. Probá con más meses o una meta menor.'
-      : null;
-  return (options, warning);
-}
-
-/// Resultado de interpretar un objetivo escrito con tus palabras.
-class ParsedGoal {
-  const ParsedGoal({required this.goal, this.amount, this.months});
-  final String goal;
-  final int? amount;
-  final int? months;
-}
-
-String _stripAccents(String s) => s
-    .replaceAll('á', 'a')
-    .replaceAll('é', 'e')
-    .replaceAll('í', 'i')
-    .replaceAll('ó', 'o')
-    .replaceAll('ú', 'u')
-    .replaceAll('ñ', 'n');
-
-/// Extrae intención, monto (US$, ajustado a pasos de 250) y plazo en meses
-/// desde un objetivo en texto libre (p. ej. "juntar US$3.000 en 10 meses").
-ParsedGoal? parseGoalText(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return null;
-  final s = _stripAccents(trimmed.toLowerCase());
-
-  int? months;
-  final mMatch = RegExp(r'(\d+)\s*mes(?:es)?\b').firstMatch(s);
-  if (mMatch != null) {
-    months = int.tryParse(mMatch.group(1)!)?.clamp(3, 24);
-  } else {
-    final yMatch = RegExp(r'(\d+)\s*anos?\b').firstMatch(s);
-    if (yMatch != null) {
-      final y = int.tryParse(yMatch.group(1)!);
-      if (y != null) months = (y * 12).clamp(3, 24);
-    } else if (s.contains('medio ano')) {
-      months = 6;
-    }
-  }
-
-  // Quita menciones de tiempo para no confundir "12 meses" con un monto.
-  final noTime = s
-      .replaceAll(RegExp(r'\d+\s*mes(?:es)?\b'), ' ')
-      .replaceAll(RegExp(r'\d+\s*anos?\b'), ' ');
-
-  int? amount;
-  final amtMatch =
-      RegExp(r'(?:us\$|\$|usd|dolares?)\s*([\d.]+)').firstMatch(noTime) ??
-      RegExp(r'([\d.]+)\s*(?:usd|dolares?)\b').firstMatch(noTime) ??
-      RegExp(r'\b(\d[\d.]{2,})\b').firstMatch(noTime);
-  if (amtMatch != null) {
-    final digits = amtMatch.group(1)!.replaceAll('.', '');
-    final rawAmt = int.tryParse(digits);
-    if (rawAmt != null && rawAmt >= 100) {
-      amount = ((rawAmt / 250).round() * 250).clamp(500, 10000);
-    }
-  }
-
-  final goal =
-      (s.contains('dolar') || s.contains('proteg') || s.contains('devalua'))
-      ? 'Protegerme del dólar'
-      : (s.contains('emergencia') || s.contains('colchon'))
-      ? 'Fondo de emergencia'
-      : trimmed;
-
-  return ParsedGoal(goal: goal, amount: amount, months: months);
-}
 
 /// `/plan/objetivo`: elegís para qué juntar, cuánto y para cuándo; la app propone ramas.
 class PlanObjetivoScreen extends ConsumerStatefulWidget {
@@ -178,6 +38,8 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
   num _amount = 2500;
   int _months = 8;
   bool _hasCustomGoal = false;
+  bool _interpretingAi = false;
+  GoalInterpretResult? _aiResult;
 
   @override
   void dispose() {
@@ -188,6 +50,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
   void _onCustomChanged(String text, Profile p) {
     final parsed = parseGoalText(text);
     setState(() {
+      _aiResult = null;
       if (parsed == null) {
         _hasCustomGoal = false;
         if (!_goals.any((g) => g.$2 == _goal)) _goal = _goals.first.$2;
@@ -204,13 +67,46 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
     });
   }
 
+  Future<void> _interpretWithAi() async {
+    final text = _custom.text.trim();
+    if (text.isEmpty || _interpretingAi) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _interpretingAi = true);
+    try {
+      final res = await ref.read(repositoryProvider).interpretGoal(text);
+      if (!mounted) return;
+      setState(() {
+        _aiResult = res;
+        _hasCustomGoal = true;
+        _goal = res.goalLabel;
+        _amount = res.amountUsd.clamp(500, 10000);
+        _months = res.months.clamp(3, 24);
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger != null) {
+        showNotice(messenger, AppError.from(e).message, error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _interpretingAi = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider);
     final p = profile.value;
-    final (options, warning) = p == null
+    final (localOptions, localWarning) = p == null
         ? (const <GoalOption>[], null)
         : goalOptions(_goal, _amount, _months, p);
+
+    final ai = _aiResult;
+    final options = (ai != null && ai.options.isNotEmpty)
+        ? [for (final o in ai.options) (o.name, o.detail, o.rule)]
+        : localOptions;
+    final warning = ai?.warning ?? localWarning;
+
     return RamasScaffold(
       back: true,
       aside: const PlanStepsAside(0), // escritorio: en qué paso estás
@@ -232,7 +128,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               'Comparar estas opciones',
               onPressed: () => context.push(
                 '/plan/resultado',
-                extra: (options[0].$3, [options[1].$3, options[2].$3]),
+                extra: (options[0].$3, [for (final o in options.skip(1)) o.$3]),
               ),
             ),
       body: profile.ui(
@@ -258,6 +154,7 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                     onSelected: (_) => setState(() {
                       _custom.clear();
                       _hasCustomGoal = false;
+                      _aiResult = null;
                       _goal = g;
                       // Fondo de emergencia: unos 3 meses de gastos, redondeado.
                       if (g == 'Fondo de emergencia' && p.spend > 0) {
@@ -287,11 +184,12 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
             TextField(
               controller: _custom,
               maxLength: 120,
-              textInputAction: TextInputAction.done,
+              textInputAction: TextInputAction.send,
               onChanged: (v) => _onCustomChanged(v, p),
+              onSubmitted: (_) => _interpretWithAi(),
               style: sans(15),
               decoration: InputDecoration(
-                hintText: 'Ej.: juntar US\$3.000 en 10 meses para un viaje',
+                hintText: 'Ej.: US\$3.000 en 10 meses',
                 hintStyle: sans(14.5, color: RamasColors.inkSoft),
                 counterText: '',
                 filled: true,
@@ -316,18 +214,101 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
                 ),
               ),
             ),
-            if (_hasCustomGoal)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Usamos ${money(_amount)} en $_months meses · ajustá abajo si querés.',
-                  style: sans(
-                    12.5,
-                    w: FontWeight.w600,
-                    color: RamasColors.violet,
+            if (_hasCustomGoal) ...[
+              const SizedBox(height: 6),
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Usamos ${money(_amount)} en $_months meses · ajustá abajo si querés.',
+                      style: sans(
+                        12.5,
+                        w: FontWeight.w600,
+                        color: RamasColors.violet,
+                      ),
+                    ),
                   ),
+                  FilledButton.tonalIcon(
+                    onPressed: _interpretingAi ? null : _interpretWithAi,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: RamasColors.violetSoft,
+                      foregroundColor: RamasColors.violet,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: _interpretingAi
+                        ? const SizedBox.square(
+                            dimension: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: RamasColors.violet,
+                            ),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 15),
+                    label: Text(
+                      _interpretingAi ? 'Pensando…' : 'Interpretar con IA',
+                      style: sans(
+                        12.5,
+                        w: FontWeight.w700,
+                        color: RamasColors.violet,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (ai != null && (ai.summary != null || ai.ask != null)) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: RamasColors.violetSoft,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 18,
+                      color: RamasColors.violet,
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          if (ai.summary != null)
+                            Text(
+                              ai.summary!,
+                              style: sans(
+                                13.5,
+                                w: FontWeight.w600,
+                                height: 1.35,
+                              ),
+                            ),
+                          if (ai.ask != null)
+                            Text(
+                              ai.ask!,
+                              style: sans(
+                                13,
+                                color: RamasColors.inkSoft,
+                                height: 1.35,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
             const SizedBox(height: 14),
             _Slider(
               'Cuánto querés juntar',
@@ -336,7 +317,10 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               500,
               10000,
               38,
-              (v) => setState(() => _amount = (v / 250).round() * 250),
+              (v) => setState(() {
+                _aiResult = null;
+                _amount = (v / 250).round() * 250;
+              }),
             ),
             _Slider(
               'En cuánto tiempo',
@@ -345,7 +329,10 @@ class _State extends ConsumerState<PlanObjetivoScreen> {
               3,
               24,
               21,
-              (v) => setState(() => _months = v.round()),
+              (v) => setState(() {
+                _aiResult = null;
+                _months = v.round();
+              }),
             ),
             Container(
               margin: const EdgeInsets.only(top: 6),

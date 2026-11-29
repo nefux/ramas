@@ -286,7 +286,8 @@ async def test_agent_ask_with_tool_calling_and_offline_fallback() -> None:
         assert r401["agent_used"] is False
         assert "HTTP 401" in r401["reply"]
         assert "sk-secret123" not in r401["reply"]
-        assert "420" in r401["reply"]
+        # "Hola" ya no vuelca saldos: saluda y cuenta qué puede hacer.
+        assert "Soy tu asistente" in r401["reply"]
 
     # Timeout de DeepSeek informa timeout en español
     def llm_timeout(request: httpx.Request) -> httpx.Response:
