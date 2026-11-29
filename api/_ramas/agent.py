@@ -155,8 +155,15 @@ Reglas estrictas para tus respuestas:
 - Tené en cuenta la fuente de datos indicada en el contexto: `"simulada (cuenta demo / Belo simulado)"`, `"en vivo (Belo conectado)"` o `"cuenta Ramas sin Belo conectado"`. Aclará con naturalidad cuando estés mostrando datos simulados de demo o cuando falte conectar Belo.
 - Si tenés herramientas de belo disponibles, consultalas para dar números reales/simulados exactos; NUNCA inventes saldos, tasas ni cotizaciones.
 - Formateá siempre dólares con `US$` y punto de miles (ej: `US$1.200`, `US$2,40`) y pesos argentinos con `$` sin decimales (ej: `$200.000`).
+- Para enfatizar usá únicamente `**negritas**` con doble asterisco; nunca uses `*cursivas*` con asterisco simple ni backticks.
 - Nunca digas que ejecutaste o moviste dinero desde el chat (solo consultás, cotizás o sugerís aprobar/simular).
 - Nunca muestres nombres técnicos de tools (como `belo_get_balances`) ni códigos de error internos."""
+
+
+def _clean_chat_markdown(text: str) -> str:
+    """Convierte *cursivas* simples en texto limpio preservando **negritas** para RichNote."""
+    cleaned = re.sub(r"(?<!\*)\*([^\s*][^*]*?)\*(?!\*)", r"\1", text.strip())
+    return cleaned.replace("`", "").strip()
 
 
 def _sanitize_rich_reason(text: str, *, max_len: int = 220) -> str:
@@ -246,20 +253,70 @@ async def _execute_safe_tool(
             pass
 
     try:
+        if name == "belo_list_transactions":
+            requested_limit = int(args.get("limit") or 15)
+            args = {**args, "limit": max(1, min(requested_limit, 15))}
         res = await client.call_tool(name, args or None)
+        llm_payload: Any = res
         if name == "belo_get_balances":
             items = res.get("data", []) if isinstance(res, dict) else []
             summary = f"{len(items)} monedas consultadas"
+            llm_payload = {
+                "data": [
+                    {
+                        "currencyCode": b.get("currencyCode"),
+                        "name": b.get("name"),
+                        "available": b.get("available"),
+                        "yield": (b.get("yield") or {}).get("totalYield"),
+                        "earnedMonth": (b.get("earned") or {}).get("month"),
+                    }
+                    for b in items
+                    if isinstance(b, dict)
+                ]
+            }
         elif name == "belo_list_transactions":
             items = res.get("data", []) if isinstance(res, dict) else []
             summary = f"{len(items)} movimientos leídos"
+            compact_txs = []
+            for t in items[:15]:
+                if not isinstance(t, dict):
+                    continue
+                meta = t.get("metadata") or {}
+                compact_txs.append({
+                    "id": t.get("id"),
+                    "type": t.get("type"),
+                    "status": t.get("status"),
+                    "amount": t.get("amount"),
+                    "currency": t.get("currency"),
+                    "createdAt": t.get("createdAt"),
+                    "description": t.get("description"),
+                    **({"category": meta["category"]} if isinstance(meta, dict) and "category" in meta else {}),
+                    **({"rate": meta["rate"]} if isinstance(meta, dict) and "rate" in meta else {}),
+                })
+            llm_payload = {"data": compact_txs}
         elif name == "belo_list_vaults":
             items = res.get("data", []) if isinstance(res, dict) else []
             summary = f"{len(items)} bóvedas consultadas"
+            llm_payload = {
+                "data": [
+                    {
+                        "id": v.get("id"),
+                        "currencyCode": v.get("currencyCode"),
+                        "balance": v.get("balance"),
+                        "rate": v.get("rate"),
+                        "details": {
+                            "name": (v.get("details") or {}).get("name"),
+                            "goalAmount": (v.get("details") or {}).get("goalAmount"),
+                        },
+                    }
+                    for v in items
+                    if isinstance(v, dict)
+                ]
+            }
         else:
             price = res.get("price") if isinstance(res, dict) else None
             summary = f"cotización {price}" if price else "preview ok"
-        return json.dumps(res, ensure_ascii=False), {"tool": name, "ok": True, "summary": summary}
+        return json.dumps(llm_payload, ensure_ascii=False), {"tool": name, "ok": True, "summary": summary}
     except BeloToolError as exc:
         first_line = str(exc).splitlines()[0]
         return (
@@ -415,13 +472,45 @@ def _build_actions_and_suggestions(
             "simulate_rule",
             {"rule": PlanRule(kind=RuleKind.BUY_ON_RATE, value=target_rate, limit=500, cushion=200000, goal=0).canonical_dict()},
         )
-    elif any(w in text for w in ("ahorr", "regla", "rama", "simul", "plan", "cobro", "sueldo")):
-        sample_rule = (
-            rule.canonical_dict()
-            if rule is not None
-            else PlanRule(kind=RuleKind.SAVE_PCT, value=25, limit=500, cushion=200000, goal=0).canonical_dict()
+    elif any(
+        w in text
+        for w in (
+            "ahorr",
+            "regla",
+            "rama",
+            "simul",
+            "plan",
+            "cobro",
+            "sueldo",
+            "millonari",
+            "arranc",
+            "empez",
+            "consej",
+            "suger",
+            "invert",
+            "crecer",
+            "hacer con",
+            "poquito",
+            "poco",
+            "centav",
+            "0,03",
+            "0.03",
         )
-        add_action("Simular este plan", "simulate_rule", {"rule": sample_rule})
+    ):
+        if rule is not None:
+            add_action("Simular mi plan actual", "simulate_rule", {"rule": rule.canonical_dict()})
+        else:
+            add_action(
+                "Simular compra mensual (US$20)",
+                "simulate_rule",
+                {"rule": PlanRule(kind=RuleKind.BUY_MONTHLY, value=20, limit=500, cushion=200000, goal=0).canonical_dict()},
+            )
+            add_action(
+                "Simular guardar el 25 %",
+                "simulate_rule",
+                {"rule": PlanRule(kind=RuleKind.SAVE_PCT, value=25, limit=500, cushion=200000, goal=0).canonical_dict()},
+            )
+        add_action("Armar un objetivo con IA", "open_goal")
 
     if any(w in text for w in ("historial", "movimiento", "gast", "transac", "cobré", "cobre")):
         add_action("Ver historial en Ramas", "navigate", {"path": "/historial"})
@@ -531,6 +620,7 @@ class BeloAgent:
         system_prompt: str,
         user_prompt: str,
         history: list[dict[str, str]] | None = None,
+        max_budget: float | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         url = f"{self.settings.deepseek_base_url.rstrip('/')}/chat/completions"
         headers = {
@@ -548,7 +638,8 @@ class BeloAgent:
 
         traces: list[dict[str, Any]] = []
         max_steps = 1 if client is None else max(1, self.settings.agent_max_steps)
-        budget = max(2.0, float(self.settings.agent_timeout_seconds))
+        configured = float(self.settings.agent_timeout_seconds)
+        budget = max(0.5, min(configured, max_budget) if max_budget is not None else configured)
         deadline = time.monotonic() + budget
 
         async with httpx.AsyncClient(
@@ -1104,8 +1195,37 @@ class BeloAgent:
                 system_prompt=_ASK_SYSTEM_PROMPT,
                 user_prompt=prompt,
                 history=history,
+                max_budget=15.0,
             )
-            clean_reply = reply_text.strip() or "Consulté tu cuenta, pero no pude armar una respuesta clara."
+            clean_reply = _clean_chat_markdown(reply_text)
+            if not clean_reply:
+                fallback_reply, fallback_traces = await self._answer_without_llm(
+                    client=client,
+                    question=question,
+                    rule=rule,
+                    paused=paused,
+                    account_summary=account_summary,
+                    mode=mode,
+                    account_context=ctx_extra,
+                )
+                actions, suggestions = _build_actions_and_suggestions(
+                    question=question,
+                    reply=fallback_reply,
+                    mode=mode,
+                    rule=rule,
+                    account_summary=account_summary,
+                    account_context=ctx_extra,
+                    screen_context=screen_context,
+                )
+                return AgentRunResult(
+                    decision="reply",
+                    message=fallback_reply,
+                    reply=fallback_reply,
+                    agent_used=False,
+                    tools_used=traces or fallback_traces,
+                    actions=actions,
+                    suggestions=suggestions,
+                )
             actions, suggestions = _build_actions_and_suggestions(
                 question=question,
                 reply=clean_reply,

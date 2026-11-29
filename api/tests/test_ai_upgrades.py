@@ -500,3 +500,60 @@ async def test_agent_ask_multiturn_history_and_analyze_in_demo_mode() -> None:
         # 30 % de 1620 = 486, acotado al límite de 500 y colchón de demo
         main_amt = next(l["amount"] for l in pdata["proposal"]["lines"] if l["main"])
         assert main_amt == 486
+
+
+@pytest.mark.anyio
+async def test_agent_ask_compact_demo_payload_clean_markdown_and_starter_actions() -> None:
+    tool_outputs: list[dict[str, Any]] = []
+
+    def llm_handler(request: httpx.Request) -> httpx.Response:
+        req = json.loads(request.content.decode("utf-8"))
+        msgs = req["messages"]
+        for m in msgs:
+            if m.get("role") == "tool":
+                tool_outputs.append(json.loads(m["content"]))
+        if not any(m.get("role") == "tool" for m in msgs):
+            return httpx.Response(200, json={
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": "tc_tx_compact",
+                            "type": "function",
+                            "function": {"name": "belo_list_transactions", "arguments": '{"limit": 50}'},
+                        }],
+                    }
+                }]
+            })
+        return httpx.Response(200, json={
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": 'Tenés **US$0,03** y tu plan *"Guardar el 20 %"* ya está listo.',
+                }
+            }]
+        })
+
+    client, _, headers = _build_env(deepseek_api_key="sk-compact-test", llm_handler=llm_handler)
+    async with client:
+        res = await client.post(
+            "/api/agent/ask",
+            json={"question": "¿Seré millonario con mis 0.03 USDT?"},
+            headers=headers,
+        )
+        assert res.status_code == 200
+        body = res.json()
+        # *...* simples se limpian mientras **...** se conserva.
+        assert "*\"" not in body["reply"]
+        assert '"Guardar el 20 %"' in body["reply"]
+        assert "**US$0,03**" in body["reply"]
+        # Las preguntas de inicio / crecimiento devuelven acciones concretas de simulación / objetivo.
+        kinds = {a["kind"] for a in body["actions"]}
+        assert "simulate_rule" in kinds or "open_goal" in kinds
+        # El payload de transacciones al LLM se compacta a <= 15 ítems sin receipt/approval pesados.
+        assert len(tool_outputs) == 1
+        txs = tool_outputs[0]["data"]
+        assert len(txs) <= 15
+        assert "receipt" not in txs[0]
+        assert "approval" not in txs[0]

@@ -6,6 +6,7 @@ import 'package:ramas/data/models.dart';
 import 'package:ramas/data/repository.dart';
 import 'package:ramas/main.dart';
 import 'package:ramas/state/providers.dart';
+import 'package:ramas/ui/components/brand.dart';
 import 'package:ramas/ui/components/desk.dart';
 
 class _RichNotUnderstoodRepo extends DemoRepository {
@@ -96,11 +97,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('3 pasos simples'), findsOneWidget);
 
-    // Nueva charla limpia la conversación.
-    await t.tap(find.text('Nueva charla'));
+    // Nueva charla limpia la conversación (en teléfono muestra etiqueta corta "Nueva").
+    await t.tap(find.byTooltip('Nueva charla'));
     await t.pumpAndSettle();
     expect(find.text('IDEAS PARA ARRANCAR'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('RichNote renderiza **negritas** e *itálicas* sin asteriscos', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: RichNote('Plan **activo** y *"Guardar el 20 %"*'),
+        ),
+      ),
+    );
+    final rich = t.widget<Text>(find.byType(Text));
+    final plain = rich.textSpan!.toPlainText();
+    expect(plain, 'Plan activo y "Guardar el 20 %"');
+    expect(plain.contains('*'), isFalse);
   });
 
   testWidgets(

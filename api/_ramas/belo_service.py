@@ -25,7 +25,7 @@ from belo_mcp import (
 from belo_mcp.client import TOKEN_FILE
 
 from .agent import BeloAgent
-from .belo_mock_data import SIMULATED_BELOTAG, SimulatedBeloMCPClient
+from .belo_mock_data import SIMULATED_BELOTAG, SimulatedBeloMCPClient, get_simulated_belo_summary
 from .config import Settings
 from .engine import hhmm_now, new_history_id, utc_now
 from .schemas import HistoryIcon, HistoryStatus, Proposal, RuleKind
@@ -486,11 +486,16 @@ class BeloService:
                 await client.close()
         elif mode == "demo":
             sim_client = SimulatedBeloMCPClient()
+            sim_summary = get_simulated_belo_summary()
             account_summary = {
                 "pesos": float(acc["pesos"]),
                 "dolares": float(acc["dolares"]),
                 "rendimiento": float(acc["rendimiento"]),
                 "rate": float(acc["rate"]),
+                "vaults_total_usd": sim_summary["vaults_total_usd"],
+                "currencies_count": sim_summary["currencies_count"],
+                "transactions_count": sim_summary["transactions_count"],
+                "recent_movements": sim_summary["top_movements"][:5],
             }
             res = await self._agent.ask(
                 client=sim_client,  # type: ignore[arg-type]
